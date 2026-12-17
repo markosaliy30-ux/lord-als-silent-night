@@ -15,6 +15,8 @@
   const SCREEN_W = 1.04, SCREEN_H = 0.78;
   const SCREEN_POS = new THREE.Vector3(0, 1.2, -1.79);
   const DOOR = { x: 2.99, hingeZ: -0.42, width: 0.96, gap: 0.035, height: 2.06 };
+  // sofa seat x-positions for multiplayer slots 0..3 (solo play sits in the middle, x = 0)
+  const SEATS = [-0.42, 0.42, 1.26, -1.26];
 
   class Room {
     constructor() {
@@ -59,8 +61,10 @@
       this.buildConsole();
       this.buildDoorAndCorridor();
       this.buildFurniture();
-      this.lordAl = this.buildLordAl();
-      s.add(this.lordAl.group);
+      this.mates = new Map();   // slot → sofa avatar of a multiplayer teammate
+      this.seatX = 0;
+      this.setLocalLook(LA.Look.current);
+      this.buildFrost();
       this.buildLights(q);
       this.buildAtmosphere(q);
       this.applyShadows(q);
@@ -168,13 +172,13 @@
           tScene: { value: market.target.texture }, tHud: { value: market.hudTex },
           uTime: { value: 0 }, uSX: { value: 1 }, uSY: { value: 1 }, uGain: { value: 1 }, uOn: { value: 0 },
           uStatic: { value: 0 }, uFlicker: { value: 1 }, uWobble: { value: 0 }, uRes: { value: new THREE.Vector2(640, 480) },
-          uRefl: { value: 0 },
+          uRefl: { value: 0 }, uTint: { value: new THREE.Vector3(1, 1, 1) },
         },
         vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
         fragmentShader: `
           uniform sampler2D tScene; uniform sampler2D tHud;
           uniform float uTime, uSX, uSY, uGain, uOn, uStatic, uFlicker, uWobble, uRefl;
-          uniform vec2 uRes;
+          uniform vec2 uRes; uniform vec3 uTint;
           varying vec2 vUv;
           float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233))) * 43758.5453); }
           void main(){
@@ -206,6 +210,7 @@
             vec2 ex = max(abs(c) - vec2(uSX, uSY) * 0.5, 0.0);
             float glow = exp(-length(ex) * 40.0) * max(0.0, uGain - 1.0) * 0.25 * step(uSY, 0.5);
             col += vec3(0.8, 0.9, 1.0) * glow;
+            col *= uTint;
             col *= uOn;
             // dead glass when off: dark grey-green with a faint reflection
             // (values are linear and skip tone mapping, so keep them tiny or the dead glass glows)
@@ -336,23 +341,28 @@
       const s = this.scene, m = this.mats;
       const box = new THREE.BoxGeometry(1, 1, 1);
       // rug
-      const rug = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 2.0), m.rug); rug.rotation.x = -Math.PI / 2; rug.position.set(0, 0.003, -0.6); rug.receiveShadow = true; s.add(rug);
-      // throne
-      const th = new THREE.Group(); th.position.set(0, 0, 0.42);
-      const add = (geo, mat, x, y, z, sx, sy, sz) => { const me = new THREE.Mesh(geo, mat); me.position.set(x, y, z); me.scale.set(sx, sy, sz); me.castShadow = me.receiveShadow = true; th.add(me); return me; };
-      add(box, m.velvet, 0, 0.42, 0, 0.7, 0.16, 0.62);
-      add(box, m.gold, 0, 0.32, 0, 0.74, 0.08, 0.66);
-      add(box, m.velvet, 0, 1.15, 0.3, 0.7, 1.4, 0.12);
-      add(box, m.gold, 0, 1.15, 0.34, 0.78, 1.5, 0.06);
-      add(new THREE.ConeGeometry(0.12, 0.3, 4), m.gold, 0, 2.0, 0.33, 1, 1, 0.4);
-      for (const sx of [-1, 1]) {
-        add(box, m.gold, sx * 0.38, 0.62, 0.02, 0.08, 0.06, 0.6);
-        add(box, m.dark, sx * 0.38, 0.45, -0.24, 0.07, 0.4, 0.07);
-        add(new THREE.SphereGeometry(0.05, 8, 6), m.gold, sx * 0.38, 0.68, -0.28, 1, 1, 1);
-        add(box, m.dark, sx * 0.3, 0.14, -0.24, 0.06, 0.28, 0.06);
-        add(box, m.dark, sx * 0.3, 0.14, 0.26, 0.06, 0.28, 0.06);
+      const rug = new THREE.Mesh(new THREE.PlaneGeometry(3.8, 2.1), m.rug); rug.rotation.x = -Math.PI / 2; rug.position.set(0, 0.003, -0.6); rug.receiveShadow = true; s.add(rug);
+      // the shared royal sofa: four velvet seats facing the telly (solo, His Lordship sprawls in the middle)
+      const SB = new U.Batcher();
+      const sofaZ = 0.42;
+      SB.add('velvet', box, U.mat(0, 0.27, sofaZ, 0, 0, 0, 3.5, 0.24, 0.7));                       // base
+      for (const x of SEATS) {
+        SB.add('velvet', box, U.mat(x, 0.45, sofaZ - 0.03, 0, 0, 0, 0.82, 0.14, 0.62));             // seat cushions
+        SB.add('velvet', box, U.mat(x, 0.86, sofaZ + 0.27, -0.12, 0, 0, 0.8, 0.62, 0.16));          // back cushions
+        SB.add('gold', box, U.mat(x, 0.92, sofaZ + 0.37, -0.12, 0, 0, 0.06, 0.06, 0.02));          // tufting buttons
       }
-      s.add(th);
+      SB.add('purple', box, U.mat(0, 0.86, sofaZ + 0.37, -0.08, 0, 0, 3.5, 0.9, 0.08));             // backrest frame
+      SB.add('gold', box, U.mat(0, 1.33, sofaZ + 0.4, -0.08, 0, 0, 3.56, 0.07, 0.1));               // gilded crest rail
+      for (const sx of [-1, 1]) {
+        SB.add('purple', box, U.mat(sx * 1.84, 0.5, sofaZ, 0, 0, 0, 0.2, 0.55, 0.72));               // arms
+        SB.add('velvet', box, U.mat(sx * 1.84, 0.8, sofaZ - 0.02, 0, 0, 0, 0.24, 0.1, 0.74));
+        SB.add('gold', new THREE.SphereGeometry(0.06, 10, 8), U.mat(sx * 1.84, 0.82, sofaZ - 0.4));
+        for (const z of [-0.28, 0.3]) SB.add('gold', new THREE.CylinderGeometry(0.035, 0.025, 0.16, 8), U.mat(sx * 1.7, 0.08, sofaZ + z));
+      }
+      SB.add('gold', box, U.mat(0, 0.16, sofaZ - 0.36, 0, 0, 0, 3.52, 0.04, 0.02));                 // gilded skirt piping
+      const sofa = SB.build({ velvet: m.velvet, purple: m.purple, gold: m.gold }, { castShadow: true, receiveShadow: true });
+      s.add(sofa);
+      this.sofa = sofa;
       // portrait of Lord Al + WANTED poster on the TV wall
       const frame = (x, y, w, h, tex, rz = 0) => {
         const g = new THREE.Group(); g.position.set(x, y, -2.585); g.rotation.z = rz;
@@ -400,54 +410,81 @@
         const cur = new THREE.Mesh(cg, m.velvet); cur.rotation.y = Math.PI / 2; cur.position.set(0.08, 0.05, sz * 0.62); win.add(cur);
       }
       s.add(win);
-      // side table with a goblet next to the throne
-      const st = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.03, 16), m.walnut); st.position.set(-0.75, 0.6, 0.3); s.add(st);
-      const stl = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.04, 0.6, 8), m.dark); stl.position.set(-0.75, 0.3, 0.3); s.add(stl);
+      // side table with a goblet next to the sofa
+      const st = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.03, 16), m.walnut); st.position.set(-2.25, 0.6, 0.3); s.add(st);
+      const stl = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.04, 0.6, 8), m.dark); stl.position.set(-2.25, 0.3, 0.3); s.add(stl);
       const gob = new THREE.Mesh(new THREE.LatheGeometry([new THREE.Vector2(0.03, 0), new THREE.Vector2(0.01, 0.02), new THREE.Vector2(0.008, 0.08), new THREE.Vector2(0.04, 0.1), new THREE.Vector2(0.045, 0.17)], 12), m.gold);
-      gob.position.set(-0.7, 0.615, 0.25); s.add(gob);
+      gob.position.set(-2.2, 0.615, 0.25); s.add(gob);
       // a lonely stocking hung on the TV wall
       const stock = new THREE.Mesh(box, m.velvet); stock.scale.set(0.12, 0.28, 0.04); stock.position.set(-1.05, 1.35, -2.56); s.add(stock);
       const toe = new THREE.Mesh(box, m.velvet); toe.scale.set(0.14, 0.08, 0.04); toe.position.set(-1.0, 1.22, -2.56); s.add(toe);
       const cuff = new THREE.Mesh(box, m.ermine); cuff.scale.set(0.14, 0.06, 0.05); cuff.position.set(-1.05, 1.5, -2.555); s.add(cuff);
     }
 
-    /** A seated Lord Al (seen in the menu shot; in first person only the lap stays). */
-    buildLordAl() {
-      const m = this.mats, g = new THREE.Group();
-      const upper = new THREE.Group(); g.add(upper);
-      const mesh = (geo, mat, parent, x, y, z, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) => {
-        const me = new THREE.Mesh(geo, mat); me.position.set(x, y, z); me.rotation.set(rx, ry, rz); me.scale.set(sx, sy, sz);
-        me.castShadow = true; parent.add(me); return me;
-      };
-      const cyl = new THREE.CylinderGeometry(1, 1, 1, 12), sph = new THREE.SphereGeometry(1, 14, 10);
-      // lap & legs (always visible)
-      mesh(new THREE.BoxGeometry(1, 1, 1), m.velvet, g, 0, 0.6, 0.12, 0, 0, 0, 0.46, 0.14, 0.5);
-      for (const sx of [-1, 1]) {
-        mesh(cyl, m.velvet, g, sx * 0.12, 0.58, -0.08, Math.PI / 2, 0, 0, 0.1, 0.42, 0.1);
-        mesh(cyl, m.purple, g, sx * 0.12, 0.3, -0.3, 0.15, 0, 0, 0.065, 0.52, 0.065);
-        mesh(new THREE.ConeGeometry(0.06, 0.26, 8), m.velvet, g, sx * 0.12, 0.05, -0.42, -Math.PI / 2 + 0.2, 0, 0, 1, 1, 1);
+    /* ---------- Lord Al(s) on the sofa ---------- */
+    /** The local player's seated avatar (seen in the menu shot; in first person the upper body hides). */
+    setLocalLook(look) {
+      const wasHidden = this.lordAl && !this.lordAl.upper.visible;
+      if (this.lordAl) LA.Avatar.dispose(this.lordAl);
+      this.lordAl = LA.Avatar.build(look, { pose: 'seated', shadows: true });
+      this.lordAl.group.position.set(this.seatX, 0, 0.05);
+      if (wasHidden) this.lordAl.upper.visible = false;
+      this.scene.add(this.lordAl.group);
+    }
+    setSeat(x) { this.seatX = x; this.lordAl.group.position.x = x; }
+
+    /** players: [{slot, look}] for everyone except the local player. */
+    syncMates(players) {
+      const keep = new Set();
+      for (const p of players) {
+        keep.add(p.slot);
+        let m = this.mates.get(p.slot);
+        if (m && !LA.Look.same(m.look, p.look)) { this.removeMate(p.slot); m = null; }
+        if (!m) {
+          const parts = LA.Avatar.build(p.look, { pose: 'seated', shadows: true });
+          const tag = LA.Avatar.nameTag(LA.Look.cleanName(p.look.name), '#ffe9b0', 0.42);
+          tag.position.set(0, 1.86, 0.2); parts.group.add(tag);
+          m = { slot: p.slot, look: p.look, parts, tag, yaw: 0, pitch: 0, view: 'tv', fear: 0, jump: 0, grabbed: false, t: Math.random() * 10 };
+          parts.group.position.set(Room.seatOf(p.slot), 0, 0.05);
+          this.scene.add(parts.group);
+          this.mates.set(p.slot, m);
+        }
       }
-      // torso, collar, head, crown, arms (hidden in first person)
-      mesh(cyl, m.velvet, upper, 0, 0.95, 0.24, -0.1, 0, 0, 0.23, 0.62, 0.19);
-      mesh(new THREE.CylinderGeometry(0.32, 0.36, 0.14, 14), m.ermine, upper, 0, 1.22, 0.24);
-      const head = mesh(sph, m.skin, upper, 0, 1.42, 0.2, 0, 0, 0, 0.13, 0.15, 0.13);
-      mesh(sph, m.skin, upper, 0, 1.4, 0.07, 0, 0, 0, 0.035, 0.05, 0.04);
-      mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: 0x4a2a14 }), upper, 0, 1.35, 0.08, 0, 0, 0, 0.16, 0.025, 0.03);
-      const crown = new THREE.Group(); crown.position.set(0, 1.56, 0.2); upper.add(crown);
-      mesh(new THREE.CylinderGeometry(0.11, 0.115, 0.08, 10, 1, true), m.gold, crown, 0, 0, 0);
-      for (let i = 0; i < 5; i++) {
-        const a = (i / 5) * Math.PI * 2;
-        mesh(new THREE.ConeGeometry(0.025, 0.08, 4), m.gold, crown, Math.sin(a) * 0.105, 0.07, Math.cos(a) * 0.105);
-        mesh(new THREE.SphereGeometry(0.014, 6, 4), new THREE.MeshStandardMaterial({ color: [0xb0101e, 0x1040c0, 0x10a040][i % 3], roughness: 0.2 }), crown, Math.sin(a) * 0.115, 0.0, Math.cos(a) * 0.115);
+      for (const slot of [...this.mates.keys()]) if (!keep.has(slot)) this.removeMate(slot);
+    }
+    removeMate(slot) {
+      const m = this.mates.get(slot); if (!m) return;
+      LA.Avatar.dispose(m.parts); this.mates.delete(slot);
+    }
+    clearMates() { for (const slot of [...this.mates.keys()]) this.removeMate(slot); }
+
+    /** Animate teammates: heads follow where they're looking, pads bob, they shiver with fear. */
+    updateMates(dt, fear, playing) {
+      const lit = Math.max(0.12, this.tvBright * this.tv.flicker);
+      for (const m of this.mates.values()) {
+        const p = m.parts; m.t += dt;
+        if (m.grabbed) continue;
+        const yaw = U.clamp(-m.yaw, -1.4, 1.4), pitch = U.clamp(m.pitch, -0.6, 0.5);
+        p.head.rotation.y = U.dampAngle(p.head.rotation.y, yaw * 0.75, 8, dt);
+        p.head.rotation.x = U.damp(p.head.rotation.x, pitch * 0.7, 8, dt);
+        p.upper.rotation.y = U.damp(p.upper.rotation.y, yaw * 0.25, 5, dt);
+        const f = Math.max(fear, m.fear);
+        p.upper.rotation.x = U.damp(p.upper.rotation.x, m.view === 'tv' && playing ? -0.12 : 0.05 + f * 0.1, 4, dt); // lean in to play
+        p.upper.rotation.z = f > 0.5 ? Math.sin(m.t * 37) * 0.012 * f : 0;
+        if (p.pad) { p.pad.position.y = 0.79 + (playing && m.view === 'tv' ? Math.abs(Math.sin(m.t * 7)) * 0.015 : 0); p.pad.rotation.z = playing ? Math.sin(m.t * 3.1) * 0.15 : 0; }
+        m.jump = Math.max(0, m.jump - dt * 2);
+        p.group.position.y = Math.sin(m.jump * Math.PI) * 0.25;
+        m.tag.material.opacity = 0.25 + lit * 0.75;
       }
-      for (const sx of [-1, 1]) {
-        mesh(cyl, m.velvet, upper, sx * 0.27, 1.0, 0.12, 0.6, 0, sx * 0.15, 0.07, 0.38, 0.07);
-        mesh(cyl, m.velvet, upper, sx * 0.17, 0.82, -0.1, 1.3, 0, -sx * 0.5, 0.06, 0.3, 0.06);
-        mesh(sph, m.skin, upper, sx * 0.08, 0.78, -0.22, 0, 0, 0, 0.045, 0.035, 0.05);
-      }
-      mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: 0x3a1450 }), upper, 0, 0.79, -0.24, 0.6, 0, 0, 0.17, 0.03, 0.07);
-      g.position.set(0, 0, 0.05);
-      return { group: g, upper, head, crown };
+    }
+
+    /* ---------- frost & pine needles creeping over the bezel (Skinwalker warning) ---------- */
+    buildFrost() {
+      this.frostMat = new THREE.MeshBasicMaterial({ map: T.frostBezel(), transparent: true, opacity: 0, depthWrite: false, toneMapped: false });
+      const f = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 1.04), this.frostMat);
+      f.position.set(0, 1.2, -1.745); f.renderOrder = 4; f.visible = false;
+      this.scene.add(f); this.frost = f;
+      this.frostLevel = 0; this.frostShown = 0;
     }
 
     /* ---------- lighting ---------- */
@@ -561,6 +598,22 @@
       this.tvFill.color.copy(this.tvLight.color);
       this.halo.material.opacity = b * 0.22;
       this.dustMat.opacity = b * 0.32;
+      // the Skinwalker's sickly green glow pouring out of the telly
+      const sk = this.skin || 0, tint = this.tvMat.uniforms.uTint.value;
+      if (sk > 0) {
+        this.tvLight.color.setRGB(0.3, 1.0, 0.38); this.tvLight.intensity = Math.max(this.tvLight.intensity, sk * 7);
+        this.tvFill.color.setRGB(0.3, 1.0, 0.38); this.tvFill.intensity = Math.max(this.tvFill.intensity, sk * 2.2);
+        this.halo.material.color.setHex(0x50ff60); this.halo.material.opacity = sk * 0.3;
+        tint.set(0.35, 1.3, 0.45);
+      } else if (tint.x !== 1) { tint.set(1, 1, 1); this.halo.material.color.setHex(0x7090ff); }
+      // frost creeping over the bezel (grows smoothly to the current level)
+      this.frostShown = U.damp(this.frostShown, this.frostLevel, 1.5, dt);
+      this.frost.visible = this.frostShown > 0.01;
+      if (this.frost.visible) {
+        const lit = 0.08 + b * 0.6 + this.corridor * 0.15;
+        this.frostMat.opacity = Math.min(1, this.frostShown);
+        this.frostMat.color.setRGB(lit, lit * 1.05, lit * 1.12);
+      }
       this.tvLed.material.color.setHex(this.tv.state === 'off' ? 0x400000 : 0x30ff60);
       this.consoleLed.material.color.setHex(this.tv.state === 'off' ? 0x500808 : 0x30ff60);
       // with the TV off the room is nearly pitch black
@@ -598,6 +651,8 @@
   }
 
   Room.SCREEN_POS = SCREEN_POS;
+  Room.SEATS = SEATS;
+  Room.seatOf = (slot) => (slot == null || slot < 0 ? 0 : SEATS[slot] || 0);
   Room.DOOR = DOOR;
   LA.Room = Room;
 })(window.LA);

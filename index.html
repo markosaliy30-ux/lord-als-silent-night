@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Lord Al's Silent Night</title>
 <meta name="claude:search" content="A first-person comedy-horror browser game. You play Lord Al, sitting in a dark bedroom playing a Christmas-market shooter on a glowing CRT TV, blasting talking Christmas trees with a candy cane gun while listening for a giant mouse outside the door. Switch the console off in time or face a jumpscare and the Black Plague. Phasmophobia meets zombies-style arcade wave shooter.">
-<meta name="description" content="Lord Al plays a Christmas-market shooter on his telly. Something is coming down the corridor. A 3D comedy-horror game built with Three.js.">
+<meta name="description" content="Lord Al plays a Christmas-market shooter on his telly. Something is coming down the corridor. A 3D comedy-horror game built with Three.js — solo or with up to 4 friends on the royal sofa.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <!-- Purely cosmetic web fonts; the game falls back to Georgia if these can't load. -->
@@ -25,9 +25,10 @@
 <!-- in-game text -->
 <div id="hint" aria-live="polite"></div>
 <div id="subs" aria-live="polite"></div>
+<div id="alert" role="status"></div>
 <div id="caption"></div>
 <div id="strip">
-  <span><b>WASD</b> move</span><span><b>Mouse</b> aim</span><span><b>Click</b> shoot</span><span><b>E</b> collect</span><span><b>R</b> reload</span><span><b>Q</b>/<b>Right-click</b> check the door</span><span><b>F</b> console power</span>
+  <span><b>WASD</b> move</span><span><b>Mouse</b> aim</span><span><b>Click</b> shoot</span><span><b>E</b> collect</span><span><b>R</b> reload</span><span><b>Q</b>/<b>Right-click</b> check the door</span><span><b>F</b> console power</span><span><b>C</b> subtitles</span>
 </div>
 <div id="fps"></div>
 <button id="clickToPlay" class="glow">Click to take the controller</button>
@@ -50,6 +51,8 @@
     <nav class="menu-btns">
       <button data-act="escape" class="primary">Start Game <small>Escape Mode</small></button>
       <button data-act="endless">Endless Mode <small>Waves of small talk</small></button>
+      <button data-act="multi">Multiplayer <small>Up to 4 Lord Als on the royal sofa</small></button>
+      <button data-act="custom">Customize Lord Al <small>Playing as <span id="menuName">Lord Al</span></small></button>
       <button data-act="tutorial">How to Play</button>
       <button data-act="settings">Settings</button>
     </nav>
@@ -69,8 +72,8 @@
     <div class="cols">
       <section>
         <h3>The game on the telly</h3>
-        <p>Inside the TV is <b>Candy Cane Carnage</b>: a snowy Christmas market crawling with <b>talking Christmas trees</b>. They don't bite — they <em>chat</em>. Every tree that corners you drains your <b>Patience</b>. Run out and you're trapped in small talk forever.</p>
-        <p><b>Escape Mode:</b> collect all <b>8 gingerbread men</b>, then run through the <b>EXIT gate</b> at the north end.<br><b>Endless Mode:</b> survive escalating waves. Gingerbread snacks restore patience.</p>
+        <p>Inside the TV is <b>Candy Cane Carnage</b>: a huge snowy Christmas market in four zones — the <b>Main Square</b>, <b>Mulled Wine &amp; Bakery Alley</b>, the <b>Frosty Courtyard</b> and the <b>Exit Gate District</b> — crawling with <b>talking Christmas trees</b>. They don't bite — they <em>chat</em>. Every tree that corners you drains your <b>Patience</b>.</p>
+        <p><b>Escape Mode:</b> collect all <b>12 gingerbread men</b> (follow the golden beacons and the compass at the top of the screen), then run through the <b>EXIT gate</b> at the far end of the Exit Gate District.<br><b>Endless Mode:</b> survive escalating waves. Gingerbread snacks restore patience.</p>
         <h3>Controls</h3>
         <table class="keys">
           <tr><td>WASD / Arrows</td><td>Walk (Shift to sprint)</td></tr>
@@ -80,27 +83,93 @@
           <tr><td>R</td><td>Reload the peppermint drum</td></tr>
           <tr><td>Right-click (hold) · Q · Tab</td><td>Look away from the TV at the console &amp; the door</td></tr>
           <tr><td><b>F</b></td><td><b>Switch the console OFF / ON</b></td></tr>
+          <tr><td>C</td><td>Subtitles on / off (on by default)</td></tr>
           <tr><td>Mouse wheel</td><td>Lean in to / back from the telly</td></tr>
-          <tr><td>Esc</td><td>Pause</td></tr>
+          <tr><td>Esc</td><td>Pause (in multiplayer the game keeps running)</td></tr>
         </table>
+        <h3>The royal sofa (multiplayer)</h3>
+        <p><b>Multiplayer → Host Game</b> gives you a 4-letter room code; up to 3 friends pick <b>Join Game</b> and type it in. Everyone sits side by side on the velvet sofa in their own outfit, and runs around the same market together. A teammate who runs out of patience is <b>trapped</b> until someone shoots the trees talking at them — if <em>everyone</em> is trapped at once, you all lose.</p>
+        <p>The telly is <b>shared</b>: whoever presses <b>F</b> kills the power for the whole room (“[Name] killed the power!”).</p>
+        <h3>Customize Lord Al</h3>
+        <p>Pick your <b>name</b>, robe, crown or hat, trim and signet ring (or try a preset). Your look appears on the sofa, on your sleeves and in the TV — and on your gravestone.</p>
       </section>
       <section>
         <h3>The Mouse</h3>
-        <p>While you play, something enormous creeps down the corridor. Learn its warnings:</p>
+        <p>While you play, something enormous creeps down the corridor. Learn its warnings (shown as <b>[subtitles]</b>):</p>
         <ol class="cues">
-          <li><b>An evil, echoing laugh</b> far down the hall.</li>
-          <li><b>Heavy footsteps</b> and tiny scratching claws getting closer.</li>
-          <li><b>The corridor light clicks on</b> — light leaks under the door.</li>
-          <li><b>A tail wriggles under the door</b>; feet block the light.</li>
-          <li><b>The telly crackles with static</b>; Lord Al's breathing and heart race.</li>
-          <li><b>The door handle rattles.</b> You are out of time.</li>
+          <li><b>[Sinister Krampus-like laugh echoes down the hall...]</b></li>
+          <li><b>Heavy footsteps</b> and scratching claws getting closer — sometimes it <b>RUNS</b>.</li>
+          <li><b>[Corridor light clicks on]</b> — light leaks under the door.</li>
+          <li><b>[Scratching beneath the door]</b> — a tail wriggles under it.</li>
+          <li>The telly crackles with static; Lord Al's heart races.</li>
+          <li><b>[Door handle rattles violently]</b> — you have under <b>2 seconds</b>.</li>
         </ol>
+        <p>Some laughs are <b>fake-outs</b> that come to nothing… and some visits are sudden <b>rushes</b>.</p>
         <h3>How to survive</h3>
-        <p>When you hear it coming, press <b>F</b>. Lord Al reaches over and switches the console off: the screen collapses, the room goes <b>pitch black and silent</b>. Sit tight. It will sniff at the door… and give up. Press <b>F</b> again to boot back up (your progress is saved by royal decree).</p>
-        <p class="warn">Switch back on too early and it <em>hears</em> you. Leave the telly glowing when that handle stops rattling, and it's the Black Plague for you.</p>
+        <p>When you hear it coming, press <b>F</b>: the screen collapses and the room goes <b>pitch black and silent</b>. Sit tight while it sniffs at the door. Wait for <b>[Heavy footsteps fade away...]</b> — <em>then</em> press <b>F</b> to boot back up.</p>
+        <p class="warn">Switch back on <em>before</em> the footsteps fade and it's an instant jumpscare. Leave the telly glowing when the handle rattles and it's the Black Plague.</p>
+        <h3>The Skinwalker Tree</h3>
+        <p class="warn">The telly hates being ignored. Leave it switched off for more than <b>~10 seconds</b> after the mouse has gone, or cut the power <b>more than 3 times when nothing is coming</b> (watch the frost and pine needles creeping over the screen), and something tall and twisted <b>climbs out of the TV</b>.</p>
       </section>
     </div>
     <button class="close" data-act="back">Back</button>
+  </div>
+</div>
+
+<!-- multiplayer lobby -->
+<div id="lobby" class="screen side-wrap">
+  <div class="panel lobby">
+    <h2>Multiplayer</h2>
+    <div id="lobbyPick">
+      <p>Up to <b>4 Lord Als</b> share the royal sofa, the telly and the mouse problem. It connects browser to browser — no accounts, no downloads.</p>
+      <div class="lobby-actions">
+        <button data-act="host" class="bigbtn">Host Game <small>Get a room code</small></button>
+        <div class="join-row">
+          <input id="joinCode" maxlength="4" placeholder="CODE" autocomplete="off" spellcheck="false" aria-label="Room code">
+          <button data-act="join" class="bigbtn">Join Game</button>
+        </div>
+      </div>
+    </div>
+    <div id="lobbyRoom" style="display:none">
+      <div class="code-row"><span>Room code</span><b id="roomCode">----</b><button id="copyBtn" data-act="copy" class="mini">Copy</button><span id="playerCount" class="count"></span></div>
+      <ul id="roster"></ul>
+      <div id="hostCtl" class="host-ctl">
+        <button data-act="escape" class="bigbtn primary">Start Escape</button>
+        <button data-act="endless" class="bigbtn">Start Endless</button>
+      </div>
+      <p id="waitHost" class="small">Waiting for the host to start the game…</p>
+    </div>
+    <p id="lobbyStatus" class="small status" aria-live="polite"></p>
+    <nav class="row-btns menu-btns">
+      <button data-act="custom">Customize Lord Al</button>
+      <button id="lobbyLeave" data-act="leave">Back</button>
+    </nav>
+  </div>
+</div>
+
+<!-- customize Lord Al -->
+<div id="custom" class="screen panel-wrap">
+  <div class="panel wide custom">
+    <h2>Customize Lord Al</h2>
+    <div class="cust-grid">
+      <div class="cust-preview">
+        <canvas id="custCanvas" aria-label="Preview of your Lord Al"></canvas>
+        <p id="custLabel" class="cust-label">Lord Al</p>
+        <p class="small center">Drag to spin</p>
+      </div>
+      <div class="cust-opts">
+        <label class="opt name">Name <input id="custName" maxlength="16" autocomplete="off" spellcheck="false"></label>
+        <div class="opt"><span>Presets</span><div id="custPresets" class="chips"></div></div>
+        <div class="opt"><span>Robe / velvet</span><div id="custRobe" class="swatches"></div></div>
+        <div class="opt"><span>Crown / hat</span><div id="custCrown" class="chips"></div></div>
+        <div class="opt"><span>Trim / sleeves</span><div id="custTrim" class="chips"></div></div>
+        <div class="opt"><span>Signet ring / accessory</span><div id="custRing" class="chips"></div></div>
+      </div>
+    </div>
+    <nav class="row-btns menu-btns center">
+      <button id="custSave" class="primary">Save</button>
+      <button id="custCancel">Cancel</button>
+    </nav>
   </div>
 </div>
 
@@ -125,12 +194,12 @@
 <div id="pause" class="screen panel-wrap">
   <div class="panel">
     <h2>Paused</h2>
-    <p class="small center">The mouse is also paused. Probably.</p>
+    <p id="pauseNote" class="small center">The mouse is also paused. Probably.</p>
     <nav class="menu-btns center">
       <button data-act="resume" class="primary">Resume</button>
       <button data-act="settings">Settings</button>
       <button data-act="tutorial">How to Play</button>
-      <button data-act="quit">Quit to Main Menu</button>
+      <button id="quitBtn" data-act="quit">Quit to Main Menu</button>
     </nav>
   </div>
 </div>
@@ -138,12 +207,13 @@
 <!-- lose -->
 <div id="lose" class="screen end">
   <div class="end-inner">
-    <h1 class="big red">YOU LOSE</h1>
+    <h1 id="loseTitle" class="big red">YOU LOSE</h1>
     <p id="cause" class="cause"></p>
+    <p id="loseNote" class="note"></p>
     <p id="loseStats" class="stats"></p>
     <nav class="menu-btns center row-btns">
-      <button data-act="retry" class="primary">Try Again</button>
-      <button data-act="menu">Main Menu</button>
+      <button id="loseRetry" data-act="retry" class="primary">Try Again</button>
+      <button id="loseMenu" data-act="menu">Main Menu</button>
     </nav>
   </div>
 </div>
@@ -152,12 +222,12 @@
 <div id="win" class="screen end">
   <div class="end-inner">
     <h1 class="big gold">YOU ESCAPED</h1>
-    <p class="cause">Lord Al has escaped the Christmas Market. The mouse remains at large.</p>
+    <p id="winCause" class="cause">Lord Al has escaped the Christmas Market. The mouse remains at large.</p>
     <p id="winStats" class="stats"></p>
     <nav class="menu-btns center row-btns">
-      <button data-act="retry" class="primary">Play Again</button>
-      <button data-act="endless">Endless Mode</button>
-      <button data-act="menu">Main Menu</button>
+      <button id="winRetry" data-act="retry" class="primary">Play Again</button>
+      <button id="winEndless" data-act="endless">Endless Mode</button>
+      <button id="winMenu" data-act="menu">Main Menu</button>
     </nav>
   </div>
 </div>
@@ -170,7 +240,7 @@
     'https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js',
     'https://unpkg.com/three@0.187.0/build/three.module.js',
   ];
-  const FILES = ['util', 'textures', 'audio', 'market', 'room', 'hands', 'mouse', 'hospital', 'main'];
+  const FILES = ['util', 'textures', 'avatar', 'audio', 'market', 'room', 'hands', 'mouse', 'skinwalker', 'hospital', 'cutscenes', 'net', 'customizer', 'main'];
   const bar = document.getElementById('loadBar'), txt = document.getElementById('loadText');
   const fail = (msg) => {
     document.getElementById('loading').classList.remove('show');
@@ -189,7 +259,7 @@
     try {
       // plain <script> files: these work from file:// as well as GitHub Pages
       for (let i = 0; i < FILES.length; i++) {
-        txt.textContent = ['Polishing the crown…', 'Painting the wallpaper…', 'Tuning the carols…', 'Planting the market…', 'Dusting the telly…', 'Warming Lord Al\'s hands…', 'Something stirs in the corridor…', 'Summoning a physician…', 'Almost ready…'][i];
+        txt.textContent = ['Polishing the crown…', 'Painting the wallpaper…', 'Tailoring the royal robes…', 'Tuning the carols…', 'Planting the market…', 'Plumping the velvet sofa…', 'Warming Lord Al\'s hands…', 'Something stirs in the corridor…', 'Something stirs inside the telly…', 'Summoning a physician…', 'Digging a few graves…', 'Inviting friends over…', 'Laying out the wardrobe…', 'Almost ready…'][i];
         await new Promise((res, rej) => {
           const s = document.createElement('script');
           s.src = 'js/' + FILES[i] + '.js';

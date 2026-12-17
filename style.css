@@ -29,12 +29,26 @@ body.playing canvas#game { cursor: none; }
 #fade { background: #000; opacity: 0; z-index: 8; transition: opacity 1s ease; }
 
 /* ---------- in-game text ---------- */
+/* subtitle strip: sleek bracketed lines stacked at the bottom of the screen */
 #subs {
-  position: fixed; left: 50%; bottom: 9vh; transform: translateX(-50%); z-index: 9;
-  max-width: min(80ch, 90vw); text-align: center; font-style: italic; font-size: clamp(15px, 1.6vw, 21px);
-  color: #f4ead2; text-shadow: 0 2px 6px #000, 0 0 2px #000; opacity: 0; transition: opacity 0.4s;
+  position: fixed; left: 50%; bottom: 7.5vh; transform: translateX(-50%); z-index: 9; pointer-events: none;
+  display: flex; flex-direction: column; align-items: center; gap: 6px; width: min(86ch, 92vw);
 }
-#subs.show { opacity: 1; }
+#subs .line {
+  max-width: 100%; padding: 6px 18px; border-radius: 4px; text-align: center;
+  font: 500 clamp(14px, 1.45vw, 19px)/1.35 system-ui, -apple-system, 'Segoe UI', sans-serif; letter-spacing: 0.01em;
+  color: #f6efdc; background: rgba(6, 4, 8, 0.72); border-left: 2px solid var(--gold); border-right: 2px solid var(--gold);
+  box-shadow: 0 6px 18px rgba(0,0,0,0.45); opacity: 0; transform: translateY(6px); transition: opacity 0.35s, transform 0.35s;
+}
+#subs .line.show { opacity: 1; transform: none; }
+#alert {
+  position: fixed; left: 50%; top: 15vh; transform: translateX(-50%) scale(0.96); z-index: 11; pointer-events: none;
+  max-width: 90vw; padding: 10px 26px; border-radius: 6px; text-align: center;
+  font: 700 clamp(18px, 2vw, 26px)/1.25 system-ui, -apple-system, 'Segoe UI', sans-serif; color: #fff;
+  background: rgba(120, 8, 20, 0.82); border: 1px solid rgba(255,140,150,0.5); box-shadow: 0 10px 40px rgba(0,0,0,0.6);
+  opacity: 0; transition: opacity 0.25s, transform 0.25s;
+}
+#alert.show { opacity: 1; transform: translateX(-50%) scale(1); }
 #hint {
   position: fixed; left: 50%; top: 5vh; transform: translateX(-50%); z-index: 11; max-width: min(70ch, 90vw);
   text-align: center; font-size: clamp(16px, 1.7vw, 22px); color: var(--gold); font-style: italic;
@@ -144,6 +158,65 @@ button:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
 .cause b { color: #ff8a96; }
 .stats { color: #a89c84; font-size: 16px; margin: 0 0 26px; }
 
+.note { color: #cbb99a; font-style: italic; margin: -2px auto 14px; max-width: 60ch; }
+.menu-btns button:disabled { opacity: 0.45; cursor: default; transform: none; }
+.menu-btns button small { pointer-events: none; }
+
+/* ---------- multiplayer lobby (left column, the sofa stays visible on the right) ---------- */
+.side-wrap { align-items: center; justify-content: flex-start; background: linear-gradient(90deg, rgba(5,3,7,0.9) 0%, rgba(5,3,7,0.7) 38%, rgba(5,3,7,0) 66%); z-index: 12; }
+.panel.lobby { margin-left: clamp(16px, 5vw, 80px); width: min(500px, 94vw); background: rgba(14, 9, 14, 0.86); }
+.lobby-actions { display: flex; flex-direction: column; gap: 14px; margin: 16px 0 6px; }
+.bigbtn { background: rgba(217,178,90,0.08); border: 1px solid rgba(217,178,90,0.55); color: var(--ink); border-radius: 8px; padding: 10px 18px; font-size: 20px; min-height: 48px; text-align: left; }
+.bigbtn small { display: block; font-size: 13px; color: var(--gold-dim); font-style: italic; }
+.bigbtn:hover, .bigbtn:focus-visible { background: rgba(217,178,90,0.2); color: #fff; }
+.bigbtn.primary { background: var(--gold); color: #1a0f08; border-color: var(--gold); }
+.bigbtn.primary:hover { background: #ecc870; color: #1a0f08; }
+.bigbtn:disabled { opacity: 0.5; cursor: progress; }
+.join-row { display: flex; gap: 10px; }
+#joinCode {
+  width: 7.2em; font: 700 24px/1 ui-monospace, 'Courier New', monospace; letter-spacing: 0.22em; text-transform: uppercase; text-align: center;
+  background: rgba(0,0,0,0.5); color: var(--gold); border: 1px solid rgba(217,178,90,0.55); border-radius: 8px; padding: 8px 6px; user-select: text;
+}
+#joinCode:focus { outline: 2px solid var(--gold); outline-offset: 2px; }
+.code-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 4px 0 12px; color: var(--gold-dim); }
+#roomCode { font: 700 34px/1 ui-monospace, 'Courier New', monospace; letter-spacing: 0.2em; color: var(--gold); user-select: text; }
+.mini { background: none; border: 1px solid rgba(217,178,90,0.55); color: var(--gold); border-radius: 6px; padding: 4px 12px; font-size: 15px; min-height: 34px; }
+.mini:hover { background: rgba(217,178,90,0.2); }
+.count { margin-left: auto; font-size: 15px; }
+#roster { list-style: none; margin: 0 0 14px; padding: 0; }
+#roster li { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-bottom: 1px solid rgba(255,255,255,0.07); font-size: 18px; }
+#roster li i { width: 16px; height: 16px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.4); flex: none; }
+#roster li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#roster li small { margin-left: auto; color: var(--gold-dim); font-style: italic; }
+#roster li.empty { color: #6f6658; font-style: italic; font-size: 15px; }
+.host-ctl { display: flex; gap: 10px; flex-wrap: wrap; }
+.status { min-height: 1.4em; margin-top: 10px !important; }
+.status.bad { color: #ff9aa4 !important; }
+#lobby .row-btns { justify-content: flex-start; margin-top: 8px; }
+
+/* ---------- Customize Lord Al ---------- */
+.panel.custom { width: min(980px, 96vw); }
+.cust-grid { display: grid; grid-template-columns: minmax(220px, 320px) 1fr; gap: 22px; align-items: start; }
+.cust-preview { position: sticky; top: 0; }
+#custCanvas { display: block; width: 100%; aspect-ratio: 4 / 5; border-radius: 10px; cursor: grab; touch-action: none;
+  background: radial-gradient(circle at 50% 35%, #3a1c28, #0b060b 75%); border: 1px solid rgba(217,178,90,0.3); }
+#custCanvas.off { cursor: default; }
+.cust-label { text-align: center; font-family: var(--title); font-size: 30px; color: var(--gold) !important; margin: 8px 0 0 !important; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.opt { display: block; margin: 0 0 14px; }
+.opt > span { display: block; color: var(--gold-dim); font-size: 15px; margin-bottom: 6px; }
+.opt.name { display: flex; align-items: center; gap: 12px; color: var(--gold-dim); }
+#custName { flex: 1; font: 22px var(--serif); background: rgba(0,0,0,0.45); color: var(--ink); border: 1px solid rgba(217,178,90,0.5); border-radius: 6px; padding: 6px 10px; user-select: text; }
+#custName:focus { outline: 2px solid var(--gold); outline-offset: 1px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { display: inline-flex; align-items: center; gap: 7px; background: rgba(255,255,255,0.04); border: 1px solid rgba(217,178,90,0.28); border-radius: 18px; padding: 5px 13px; font-size: 15px; min-height: 36px; }
+.chip i { width: 12px; height: 12px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.35); }
+.chip:hover { border-color: var(--gold); }
+.chip.on { background: var(--gold); color: #1a0f08; border-color: var(--gold); }
+.swatches { display: flex; flex-wrap: wrap; gap: 8px; }
+.swatch { width: 38px; height: 38px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.2); box-shadow: inset 0 -6px 10px rgba(0,0,0,0.35); }
+.swatch.on { border-color: var(--gold); box-shadow: 0 0 0 3px rgba(217,178,90,0.35), inset 0 -6px 10px rgba(0,0,0,0.35); }
+@media (max-width: 760px) { .cust-grid { grid-template-columns: 1fr; } .cust-preview { position: static; max-width: 260px; margin: 0 auto; } }
+
 #error { align-items: center; justify-content: center; background: #000; z-index: 40; }
 
 /* short laptop screens (e.g. 1366×768 / 1280×720 Chromebooks): tighten the menu column */
@@ -155,6 +228,8 @@ button:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
   .best { margin-top: 8px; }
   .audio-note { margin-top: 4px; }
 }
+@media (max-height: 820px) { .tag { display: none; } .kicker { margin-bottom: 2px; } }
+@media (max-height: 740px) { .menu-btns:not(.row-btns) button:not(.primary) small { display: none; } .audio-note { display: none; } }
 @media (max-height: 600px) { .tag, .audio-note { display: none; } }
 @media (max-width: 700px) {
   #menu { background: linear-gradient(180deg, rgba(5,3,7,0.9), rgba(5,3,7,0.6)); }

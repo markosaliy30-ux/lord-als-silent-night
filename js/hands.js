@@ -137,6 +137,7 @@
         ring.position.z = -0.012; h.thumbPiv.add(ring);
         const seal = new THREE.Mesh(new THREE.CylinderGeometry(0.0055, 0.0055, 0.003, 8), this.gem(0xc0101e));
         seal.position.set(0, 0.012, -0.012); h.thumbPiv.add(seal);
+        this.seal = seal;
       }
       // ermine cuff + gold trim at the wrist
       h.cuff = new THREE.Group(); h.cuff.position.set(0.004 * side, -0.004, 0.045); g.add(h.cuff);
@@ -290,6 +291,22 @@
     }
 
     setVisible(v) { this.root.visible = v; this.visible = v; }
+
+    /** Dress the first-person sleeves, cuffs and signet in the player's custom look. */
+    applyLook(look) {
+      const cool = new THREE.Color(0.8, 0.88, 1.0);
+      const sl = this.mats.sleeve, tex = T.velvet(LA.Look.robeHex(look));
+      sl.map = tex; sl.emissiveMap = tex; sl.needsUpdate = true;
+      const cm = this.mats.ermine;
+      const tmap = look.trim === 'ermine' ? T.ermine() : look.trim === 'candy' ? T.candy() : null;
+      if (tmap) { cm.map = tmap; cm.emissiveMap = tmap; cm.color.setHex(0xffffff); cm.emissive.copy(cool).multiplyScalar(0.8); cm.metalness = 0; cm.roughness = 1; }
+      else {
+        cm.map = null; cm.emissiveMap = null; cm.color.set(LA.Look.trimHex(look));
+        cm.emissive.copy(cm.color).multiply(cool); cm.metalness = look.trim === 'gold' ? 0.9 : 0; cm.roughness = look.trim === 'gold' ? 0.3 : 1;
+      }
+      cm.needsUpdate = true;
+      if (this.seal) { const c = new THREE.Color(LA.Look.ringHex(look)); this.seal.material.color.copy(c); this.seal.material.emissive.copy(c); }
+    }
   }
 
   LA.Hands = Hands;

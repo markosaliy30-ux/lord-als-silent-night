@@ -174,9 +174,9 @@ window.LA = window.LA || {};
   /* ---------- Graphics quality presets ----------
      Tuned so a Ryzen 5 7000 Chromebook (Radeon iGPU) holds 60fps on Medium. */
   U.QUALITY = {
-    low: { label: 'Low', dpr: 1.0, tv: [448, 336], shadows: false, shadowSize: 256, snow: 350, samples: 0, beam: false, maxTrees: 9, dust: 40, antialias: false },
-    medium: { label: 'Medium', dpr: 1.25, tv: [576, 432], shadows: true, shadowSize: 512, snow: 800, samples: 0, beam: true, maxTrees: 13, dust: 90, antialias: true },
-    high: { label: 'High', dpr: 1.5, tv: [768, 576], shadows: true, shadowSize: 1024, snow: 1500, samples: 4, beam: true, maxTrees: 17, dust: 160, antialias: true },
+    low: { label: 'Low', dpr: 1.0, tv: [448, 336], shadows: false, shadowSize: 256, snow: 350, samples: 0, beam: false, maxTrees: 9, dust: 40, antialias: false, pines: 0.45 },
+    medium: { label: 'Medium', dpr: 1.25, tv: [576, 432], shadows: true, shadowSize: 512, snow: 800, samples: 0, beam: true, maxTrees: 13, dust: 90, antialias: true, pines: 0.7 },
+    high: { label: 'High', dpr: 1.5, tv: [768, 576], shadows: true, shadowSize: 1024, snow: 1500, samples: 4, beam: true, maxTrees: 17, dust: 160, antialias: true, pines: 1 },
   };
   U.q = () => U.QUALITY[U.settings.quality] || U.QUALITY.medium;
 

@@ -648,6 +648,53 @@
     return { tex: t, aspect: W / H, w: W, h: H };
   });
 
+  /** Frost + pine needles creeping in from the telly's bezel (the Skinwalker is coming). */
+  T.frostBezel = () => cached('frostBezel', () => {
+    const W = 640, H = 512, c = cv(W, H), g = c.getContext('2d');
+    // how far from the nearest edge (0 at the rim → 1 deep inside the screen)
+    const inset = (x, y) => Math.min(x, W - x, y, H - y) / (H * 0.5);
+    g.lineCap = 'round';
+    // feathery frost crystals: little branching strokes, thickest at the rim
+    for (let i = 0; i < 2600; i++) {
+      const x = R() * W, y = R() * H, d = inset(x, y);
+      if (R() > Math.pow(1 - d, 6) * 1.4) continue;
+      const a = R() * Math.PI * 2, len = 6 + R() * 22 * (1 - d);
+      g.strokeStyle = `rgba(${215 + R() * 40},${235 + R() * 20},255,${0.25 + R() * 0.5})`;
+      g.lineWidth = 0.8 + R() * 1.6;
+      g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * len, y + Math.sin(a) * len); g.stroke();
+      for (const s of [-1, 1]) {
+        const bx = x + Math.cos(a) * len * 0.5, by = y + Math.sin(a) * len * 0.5;
+        g.beginPath(); g.moveTo(bx, by); g.lineTo(bx + Math.cos(a + s * 0.7) * len * 0.4, by + Math.sin(a + s * 0.7) * len * 0.4); g.stroke();
+      }
+    }
+    // pine twigs reaching in from the corners and edges
+    const twig = (x, y, a, len) => {
+      g.strokeStyle = '#3a2614'; g.lineWidth = 3; g.beginPath(); g.moveTo(x, y);
+      const ex = x + Math.cos(a) * len, ey = y + Math.sin(a) * len; g.lineTo(ex, ey); g.stroke();
+      for (let k = 0; k < len; k += 4) {
+        const px = x + Math.cos(a) * k, py = y + Math.sin(a) * k;
+        for (const s of [-1, 1]) {
+          g.strokeStyle = `rgba(${20 + R() * 25},${70 + R() * 50},${35 + R() * 25},0.95)`; g.lineWidth = 2;
+          const na = a + s * (0.9 + R() * 0.4), nl = 10 + R() * 8;
+          g.beginPath(); g.moveTo(px, py); g.lineTo(px + Math.cos(na) * nl, py + Math.sin(na) * nl); g.stroke();
+        }
+      }
+    };
+    for (const [x, y, a] of [[0, 0, 0.7], [W, 0, Math.PI - 0.7], [0, H, -0.7], [W, H, Math.PI + 0.7]]) {
+      for (let k = 0; k < 3; k++) twig(x, y, a + (R() - 0.5) * 0.7, 70 + R() * 70);
+    }
+    for (let k = 0; k < 10; k++) {
+      const side = k % 4, t = R();
+      const [x, y, a] = side === 0 ? [t * W, 0, Math.PI / 2] : side === 1 ? [t * W, H, -Math.PI / 2] : side === 2 ? [0, t * H, 0] : [W, t * H, Math.PI];
+      twig(x, y, a + (R() - 0.5) * 0.8, 30 + R() * 50);
+    }
+    // icy rim glaze
+    const grd = g.createRadialGradient(W / 2, H / 2, H * 0.32, W / 2, H / 2, W * 0.62);
+    grd.addColorStop(0, 'rgba(200,230,255,0)'); grd.addColorStop(1, 'rgba(210,235,255,0.55)');
+    g.fillStyle = grd; g.fillRect(0, 0, W, H);
+    return toTex(c, { noMip: true });
+  });
+
   /* ---------------- HOSPITAL ---------------- */
   T.tiles = () => cached('tiles', () => {
     const c = cv(256, 256), g = c.getContext('2d');

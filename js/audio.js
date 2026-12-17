@@ -95,7 +95,7 @@
   function tone(type, f, t, dur, dest, gain = 0.2, o = {}) {
     const osc = ctx.createOscillator();
     osc.type = type;
-    osc.frequency.setValueAtTime(f, t);
+    osc.frequency.setValueAtTime(Math.min(f, 18000), t); // high bell overtones: keep inside the audible/legal range
     if (o.to) osc.frequency.exponentialRampToValueAtTime(o.to, t + (o.glide || dur));
     if (o.detune) osc.detune.value = o.detune;
     const g = ctx.createGain();
@@ -439,29 +439,71 @@
   };
 
   /* ---------------- THE MOUSE ---------------- */
-  /** Krampus-style evil laugh: deep formant growl + squeaky overtone, drowned in reverb. */
+  /** Krampus laugh: a deep, genuinely vocal "HO-HO-HO… HA-HA-HA".
+      Voice = sawtooth + triangle blend (85–125 Hz) with a sub-octave rumble (~55 Hz),
+      shaped by two sweeping formant band-passes (380–850 Hz) so it reads as vowels,
+      in 6 heavy descending bursts with vibrato, a touch of wet distortion and a
+      hallway slap-back echo on top of the room reverb. */
   A.mouseLaugh = (pos, loud = 1) => {
     if (!ctx) return;
     const t0 = ctx.currentTime + 0.05;
-    const out = spot(pos, 0.9 * loud, 1.4 * loud);
-    const sh = ctx.createWaveShaper(); sh.curve = distCurve(18);
-    const fA = ctx.createBiquadFilter(); fA.type = 'bandpass'; fA.frequency.value = 520; fA.Q.value = 3;
-    const fB = ctx.createBiquadFilter(); fB.type = 'bandpass'; fB.frequency.value = 900; fB.Q.value = 4;
-    const sum = gainNode(1);
-    sh.connect(fA); sh.connect(fB); fA.connect(sum); fB.connect(sum); sum.connect(out);
-    const syl = 7;
-    for (let i = 0; i < syl; i++) {
-      const t = t0 + i * 0.21 + (i > 3 ? 0.08 : 0);
-      const f0 = 118 - i * 7;
-      const o = ctx.createOscillator(); o.type = 'sawtooth';
-      o.frequency.setValueAtTime(f0 * 1.25, t); o.frequency.exponentialRampToValueAtTime(f0, t + 0.12);
-      const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.5, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
-      o.connect(g); g.connect(sh); o.start(t); o.stop(t + 0.22);
-      // the squeak on top — it IS still a mouse
-      tone('square', 1500 + R() * 400, t + 0.02, 0.13, out, 0.05, { to: 1000, filter: 'bandpass', ff: 2200, Q: 3 });
+    const out = spot(pos, 0.75 * loud, 1.6 * loud);
+    // hallway echo: two dull slap-backs down the corridor
+    const echoIn = gainNode(0.55), dly = ctx.createDelay(1.2); dly.delayTime.value = 0.27;
+    const dlp = ctx.createBiquadFilter(); dlp.type = 'lowpass'; dlp.frequency.value = 1300;
+    const fb = gainNode(0.42);
+    echoIn.connect(dly); dly.connect(dlp); dlp.connect(fb); fb.connect(dly); dlp.connect(out);
+    // the "throat": two formant filters in parallel, plus a faint wet distortion
+    const voice = gainNode(1); voice.connect(out); voice.connect(echoIn);
+    const fA = ctx.createBiquadFilter(); fA.type = 'bandpass'; fA.Q.value = 4.5;
+    const fB = ctx.createBiquadFilter(); fB.type = 'bandpass'; fB.Q.value = 6;
+    const fAg = gainNode(1.6), fBg = gainNode(1.1);
+    const pre = gainNode(1), dry = gainNode(0.85), shaper = ctx.createWaveShaper(); shaper.curve = distCurve(5);
+    const wet = gainNode(0.2);
+    pre.connect(dry); pre.connect(shaper); shaper.connect(wet);
+    for (const n of [dry, wet]) { n.connect(fA); n.connect(fB); }
+    fA.connect(fAg); fB.connect(fBg); fAg.connect(voice); fBg.connect(voice);
+    // sub-octave rumble bypasses the formants (felt more than heard)
+    const subLp = ctx.createBiquadFilter(); subLp.type = 'lowpass'; subLp.frequency.value = 140;
+    const subG = gainNode(0.9); subLp.connect(subG); subG.connect(voice);
+    // vibrato (slight, a little unsteady — it's an old, wicked laugh)
+    const vib = ctx.createOscillator(); vib.frequency.value = 5.2;
+    const vibG = gainNode(28); vib.connect(vibG); vib.start(t0); vib.stop(t0 + 3.2);
+    // 6 bursts: HO HO HO … HA HA HA, each lower than the last
+    const bursts = 6;
+    let t = t0;
+    for (let i = 0; i < bursts; i++) {
+      const ho = i < 3, dur = ho ? 0.3 : 0.26;
+      const f0 = 125 - i * 7.5;                         // 125 → ~88 Hz
+      const env = gainNode(0); env.connect(pre);
+      env.gain.setValueAtTime(0.0001, t);
+      env.gain.linearRampToValueAtTime(0.55, t + 0.035);
+      env.gain.setValueAtTime(0.5, t + dur * 0.45);
+      env.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      const saw = ctx.createOscillator(); saw.type = 'sawtooth';
+      const tri = ctx.createOscillator(); tri.type = 'triangle';
+      const sub = ctx.createOscillator(); sub.type = 'sine';
+      for (const [o, mul] of [[saw, 1], [tri, 1.004], [sub, 0.5]]) {
+        o.frequency.setValueAtTime(f0 * mul * 1.1, t);
+        o.frequency.exponentialRampToValueAtTime(f0 * mul * 0.9, t + dur);   // each syllable sags
+        vibG.connect(o.detune);
+      }
+      const sawG = gainNode(0.5), triG = gainNode(0.45);
+      saw.connect(sawG); tri.connect(triG); sawG.connect(env); triG.connect(env);
+      const subEnv = gainNode(0); subEnv.connect(subLp);
+      subEnv.gain.setValueAtTime(0.0001, t); subEnv.gain.linearRampToValueAtTime(0.6, t + 0.05); subEnv.gain.exponentialRampToValueAtTime(0.0001, t + dur + 0.05);
+      sub.connect(subEnv);
+      for (const o of [saw, tri, sub]) { o.start(t); o.stop(t + dur + 0.1); }
+      // formant sweep: "o" (low F2) for HO, opening to "a" for HA, all inside 380–850 Hz
+      const a1 = ho ? 380 : 560, a2 = ho ? 470 : 700, b1 = ho ? 640 : 720, b2 = ho ? 760 : 850;
+      fA.frequency.setValueAtTime(a1, t); fA.frequency.linearRampToValueAtTime(a2, t + dur * 0.5); fA.frequency.linearRampToValueAtTime(a1, t + dur);
+      fB.frequency.setValueAtTime(b1, t); fB.frequency.linearRampToValueAtTime(b2, t + dur * 0.5); fB.frequency.linearRampToValueAtTime(b1 + 20, t + dur);
+      // the breathy "H" at the start of each syllable
+      noise(t, 0.07, voice, 0.16, { type: 'bandpass', freq: 1100, Q: 1.2, attack: 0.01 });
+      t += dur + (i === 2 ? 0.2 : 0.075);
     }
-    // trailing breathy "hhhhh"
-    noise(t0 + syl * 0.22 + 0.1, 0.9, out, 0.12, { type: 'bandpass', freq: 900, Q: 1, attack: 0.1 });
+    // the long wheezing exhale at the end
+    noise(t + 0.05, 0.9, voice, 0.1, { type: 'bandpass', freq: 600, Q: 1.4, attack: 0.15 });
   };
   A.footstep = (pos, heavy = 1) => {
     if (!ctx) return; const t = ctx.currentTime, d = spot(pos, 0.35, 1.3);
@@ -556,6 +598,88 @@
     for (let i = 0; i < 6; i++) noise(t + 0.15 + R() * 0.4, 0.05, master, 0.2, { type: 'bandpass', freq: 600 + R() * 800, Q: 3 });
   };
 
+  /* ---------------- the Skinwalker Christmas Tree ---------------- */
+  /** Something rustling INSIDE the telly (pine needles against glass). */
+  A.rustle = (pos) => {
+    if (!ctx) return; const d = spot(pos, 0.3, 1.4); let t = ctx.currentTime;
+    for (let i = 0; i < 14; i++) { noise(t, 0.08 + R() * 0.1, d, 0.18 + R() * 0.15, { type: 'bandpass', freq: 3000 + R() * 3500, Q: 1.5 }); t += 0.05 + R() * 0.09; }
+    noise(ctx.currentTime, 1.2, d, 0.05, { type: 'highpass', freq: 5000, attack: 0.3 });
+  };
+  /** Distorted bark cracking: sharp, splintery, pitched down. */
+  A.barkCrack = (pos, loud = 1) => {
+    if (!ctx) return; const d = spot(pos, 0.5, 1.6 * loud); let t = ctx.currentTime;
+    const sh = ctx.createWaveShaper(); sh.curve = distCurve(30); const g = gainNode(0.6); sh.connect(g); g.connect(d);
+    for (let i = 0; i < 9; i++) {
+      noise(t, 0.03 + R() * 0.05, sh, 0.7, { type: 'bandpass', freq: 500 + R() * 1800, Q: 3 });
+      tone('square', 80 + R() * 60, t, 0.06, sh, 0.25, { to: 40 });
+      t += 0.04 + R() * 0.14;
+    }
+    tone('sine', 55, ctx.currentTime, 0.6, d, 0.5 * loud, { to: 30 });
+  };
+  /** The tree's screech: a howl of creaking wood and a scream through a throat of sap. */
+  A.treeScreech = (loud = 1) => {
+    if (!ctx) return; const t = ctx.currentTime;
+    const sh = ctx.createWaveShaper(); sh.curve = distCurve(22);
+    const g = gainNode(0); g.gain.linearRampToValueAtTime(0.7 * loud, t + 0.06); g.gain.setValueAtTime(0.7 * loud, t + 0.9); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.6);
+    sh.connect(g); g.connect(master); g.connect(reverbIn);
+    for (const f of [180, 267, 410, 990]) {
+      const o = ctx.createOscillator(); o.type = 'sawtooth';
+      o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f * 1.6, t + 0.3); o.frequency.exponentialRampToValueAtTime(f * 0.7, t + 1.5);
+      const v = ctx.createOscillator(); v.frequency.value = 11 + R() * 8; const vg = gainNode(f * 0.06); v.connect(vg); vg.connect(o.frequency);
+      const og = gainNode(0.18); o.connect(og); og.connect(sh); o.start(t); o.stop(t + 1.7); v.start(t); v.stop(t + 1.7);
+    }
+    noise(t, 1.4, g, 0.35, { type: 'bandpass', freq: 1400, Q: 0.7, to: 600 });
+    tone('sine', 48, t, 1.2, master, 0.7 * loud, { to: 28 });
+  };
+  /** Wooden fingers snapping shut around someone. */
+  A.grab = () => {
+    if (!ctx) return; const t = ctx.currentTime;
+    for (let i = 0; i < 5; i++) noise(t + i * 0.035, 0.04, master, 0.5, { type: 'bandpass', freq: 900 + R() * 600, Q: 4 });
+    tone('sine', 90, t, 0.35, master, 0.6, { to: 35 });
+  };
+
+  /* ---------------- graveyard ---------------- */
+  A.gag = (pan = 0) => {
+    if (!ctx) return; const t = ctx.currentTime;
+    const p = ctx.createStereoPanner(); p.pan.value = pan; p.connect(master);
+    for (let i = 0; i < 3; i++) {
+      const tt = t + i * 0.32;
+      tone('sawtooth', 140 + R() * 40, tt, 0.22, p, 0.12, { to: 90, filter: 'bandpass', ff: 700, Q: 2 });
+      noise(tt, 0.2, p, 0.3, { type: 'bandpass', freq: 500 + R() * 300, Q: 2, attack: 0.02 });
+    }
+  };
+  A.vomit = (pan = 0) => {
+    if (!ctx) return; const t = ctx.currentTime;
+    const p = ctx.createStereoPanner(); p.pan.value = pan; p.connect(master);
+    tone('sawtooth', 120, t, 1.0, p, 0.14, { attack: 0.04, hold: 0.5, filter: 'lowpass', ff: 600, to: 70 });
+    noise(t, 1.1, p, 0.4, { type: 'lowpass', freq: 900, attack: 0.05, hold: 0.5, to: 300 });
+    for (let i = 0; i < 10; i++) noise(t + 0.2 + R() * 0.9, 0.05, p, 0.25, { type: 'bandpass', freq: 400 + R() * 900, Q: 3 }); // splatter
+  };
+  A.thud = (pan = 0) => {
+    if (!ctx) return; const t = ctx.currentTime;
+    const p = ctx.createStereoPanner(); p.pan.value = pan; p.connect(master);
+    tone('sine', 70, t, 0.4, p, 0.7, { to: 30 }); noise(t, 0.2, p, 0.4, { type: 'lowpass', freq: 400 });
+  };
+  A.stone = (pan = 0) => {
+    if (!ctx) return; const t = ctx.currentTime;
+    const p = ctx.createStereoPanner(); p.pan.value = pan; p.connect(master);
+    noise(t, 0.35, p, 0.45, { type: 'lowpass', freq: 700, to: 200 }); tone('sine', 110, t, 0.3, p, 0.35, { to: 60 });
+  };
+  A.windHowl = (on) => {
+    if (!ctx) return;
+    if (on && !A._howl) {
+      const t = ctx.currentTime, s = ctx.createBufferSource(); s.buffer = noiseBuf; s.loop = true;
+      const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 420; f.Q.value = 3;
+      const l = ctx.createOscillator(); l.frequency.value = 0.15; const lg = gainNode(160); l.connect(lg); lg.connect(f.frequency);
+      const g = gainNode(0); g.gain.setTargetAtTime(0.06, t, 0.8);
+      s.connect(f); f.connect(g); g.connect(master); g.connect(reverbIn); s.start(t); l.start(t);
+      A._howl = { s, l, g };
+    } else if (!on && A._howl) {
+      const t = ctx.currentTime, h = A._howl; h.g.gain.setTargetAtTime(0, t, 0.3); h.s.stop(t + 1.5); h.l.stop(t + 1.5); A._howl = null;
+    }
+  };
+  A.alert = () => { if (!ctx) return; const t = ctx.currentTime; tone('triangle', 880, t, 0.12, master, 0.06); tone('triangle', 660, t + 0.1, 0.16, master, 0.06); };
+
   /* ---------------- hospital ---------------- */
   A.beep = (f = 1000) => { if (!ctx) return; tone('sine', f, ctx.currentTime, 0.16, master, 0.12, { attack: 0.003, hold: 0.08 }); };
   A.cough = () => {
@@ -596,7 +720,7 @@
     const o = tone('sawtooth', 700, t, 1.6, master, 0.06, { to: 150, filter: 'bandpass', ff: 1400, Q: 2 });
     const l = ctx.createOscillator(); l.frequency.value = 22; const lg = gainNode(80); l.connect(lg); lg.connect(o.osc.frequency); l.start(t); l.stop(t + 1.6);
   };
-  A.stopHospital = () => { A.flatline(false); A.organ(false); };
+  A.stopHospital = () => { A.flatline(false); A.organ(false); A.windHowl(false); };
 
   /* ---------------- per-frame ---------------- */
   A.update = (dt) => {
