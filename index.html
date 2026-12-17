@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lord Al's Silent Night</title>
+<meta name="claude:search" content="A first-person comedy-horror browser game. You play Lord Al, sitting in a dark bedroom playing a Christmas-market shooter on a glowing CRT TV, blasting talking Christmas trees with a candy cane gun while listening for a giant mouse outside the door. Switch the console off in time or face a jumpscare and the Black Plague. Phasmophobia meets zombies-style arcade wave shooter.">
+<meta name="description" content="Lord Al plays a Christmas-market shooter on his telly. Something is coming down the corridor. A 3D comedy-horror game built with Three.js.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<!-- Purely cosmetic web fonts; the game falls back to Georgia if these can't load. -->
+<link href="https://fonts.googleapis.com/css2?family=Pirata+One&family=IM+Fell+English:ital@0;1&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="game" aria-label="Lord Al's room"></canvas>
+
+<!-- screen-space atmosphere -->
+<div id="grain"></div>
+<div id="vignette"></div>
+<canvas id="spit"></canvas>
+<div id="flash"></div>
+<div id="fade"></div>
+
+<!-- in-game text -->
+<div id="hint" aria-live="polite"></div>
+<div id="subs" aria-live="polite"></div>
+<div id="caption"></div>
+<div id="strip">
+  <span><b>WASD</b> move</span><span><b>Mouse</b> aim</span><span><b>Click</b> shoot</span><span><b>E</b> collect</span><span><b>R</b> reload</span><span><b>Q</b>/<b>Right-click</b> check the door</span><span><b>F</b> console power</span>
+</div>
+<div id="fps"></div>
+<button id="clickToPlay" class="glow">Click to take the controller</button>
+
+<!-- loading -->
+<div id="loading" class="screen show">
+  <div class="load-inner">
+    <h1 class="title">Lord Al's <em>Silent Night</em></h1>
+    <p id="loadText">Lighting the candles…</p>
+    <div class="bar"><i id="loadBar"></i></div>
+  </div>
+</div>
+
+<!-- main menu (the live 3D room is the background) -->
+<div id="menu" class="screen">
+  <div class="menu-col">
+    <p class="kicker">A Christmas comedy of terrors</p>
+    <h1 class="title">Lord Al's<br><em>Silent Night</em></h1>
+    <p class="tag">His Lordship has a telly, a candy cane shooter and a cartridge full of talking Christmas trees. He also has a <b>mouse problem</b>.</p>
+    <nav class="menu-btns">
+      <button data-act="escape" class="primary">Start Game <small>Escape Mode</small></button>
+      <button data-act="endless">Endless Mode <small>Waves of small talk</small></button>
+      <button data-act="tutorial">How to Play</button>
+      <button data-act="settings">Settings</button>
+    </nav>
+    <div class="quality" role="group" aria-label="Graphics quality">
+      <span>Graphics</span>
+      <button data-q="low">Low</button><button data-q="medium">Medium</button><button data-q="high">High</button>
+    </div>
+    <p id="best" class="best"></p>
+    <p class="audio-note">Best with headphones. All sound is synthesised live — <b>the mouse is loud</b>.</p>
+  </div>
+</div>
+
+<!-- how to play -->
+<div id="tutorial" class="screen panel-wrap">
+  <div class="panel wide">
+    <h2>How to Play</h2>
+    <div class="cols">
+      <section>
+        <h3>The game on the telly</h3>
+        <p>Inside the TV is <b>Candy Cane Carnage</b>: a snowy Christmas market crawling with <b>talking Christmas trees</b>. They don't bite — they <em>chat</em>. Every tree that corners you drains your <b>Patience</b>. Run out and you're trapped in small talk forever.</p>
+        <p><b>Escape Mode:</b> collect all <b>8 gingerbread men</b>, then run through the <b>EXIT gate</b> at the north end.<br><b>Endless Mode:</b> survive escalating waves. Gingerbread snacks restore patience.</p>
+        <h3>Controls</h3>
+        <table class="keys">
+          <tr><td>WASD / Arrows</td><td>Walk (Shift to sprint)</td></tr>
+          <tr><td>Mouse</td><td>Aim inside the TV</td></tr>
+          <tr><td>Left click</td><td>Fire the Candy Cane Shooter</td></tr>
+          <tr><td>E / Space</td><td>Collect gingerbread · use the gate</td></tr>
+          <tr><td>R</td><td>Reload the peppermint drum</td></tr>
+          <tr><td>Right-click (hold) · Q · Tab</td><td>Look away from the TV at the console &amp; the door</td></tr>
+          <tr><td><b>F</b></td><td><b>Switch the console OFF / ON</b></td></tr>
+          <tr><td>Mouse wheel</td><td>Lean in to / back from the telly</td></tr>
+          <tr><td>Esc</td><td>Pause</td></tr>
+        </table>
+      </section>
+      <section>
+        <h3>The Mouse</h3>
+        <p>While you play, something enormous creeps down the corridor. Learn its warnings:</p>
+        <ol class="cues">
+          <li><b>An evil, echoing laugh</b> far down the hall.</li>
+          <li><b>Heavy footsteps</b> and tiny scratching claws getting closer.</li>
+          <li><b>The corridor light clicks on</b> — light leaks under the door.</li>
+          <li><b>A tail wriggles under the door</b>; feet block the light.</li>
+          <li><b>The telly crackles with static</b>; Lord Al's breathing and heart race.</li>
+          <li><b>The door handle rattles.</b> You are out of time.</li>
+        </ol>
+        <h3>How to survive</h3>
+        <p>When you hear it coming, press <b>F</b>. Lord Al reaches over and switches the console off: the screen collapses, the room goes <b>pitch black and silent</b>. Sit tight. It will sniff at the door… and give up. Press <b>F</b> again to boot back up (your progress is saved by royal decree).</p>
+        <p class="warn">Switch back on too early and it <em>hears</em> you. Leave the telly glowing when that handle stops rattling, and it's the Black Plague for you.</p>
+      </section>
+    </div>
+    <button class="close" data-act="back">Back</button>
+  </div>
+</div>
+
+<!-- settings -->
+<div id="settings" class="screen panel-wrap">
+  <div class="panel">
+    <h2>Settings</h2>
+    <label class="row">Volume <input id="setVol" type="range" min="0" max="100"></label>
+    <label class="row">Mouse sensitivity <input id="setSens" type="range" min="30" max="250"></label>
+    <div class="row">Graphics
+      <span class="quality inline"><button data-q="low">Low</button><button data-q="medium">Medium</button><button data-q="high">High</button></span>
+    </div>
+    <label class="row check"><input id="setSubs" type="checkbox"> Subtitles for sound cues</label>
+    <label class="row check"><input id="setTTS" type="checkbox"> Trees speak aloud (text-to-speech)</label>
+    <label class="row check"><input id="setFps" type="checkbox"> Show FPS</label>
+    <p class="small">Low: no shadows, smaller TV image, 1× pixel ratio — built for Chromebooks. High: sharp shadows, 4× MSAA telly, up to 1.5× pixel ratio. Anti-aliasing changes apply after a reload.</p>
+    <button class="close" data-act="back">Back</button>
+  </div>
+</div>
+
+<!-- pause -->
+<div id="pause" class="screen panel-wrap">
+  <div class="panel">
+    <h2>Paused</h2>
+    <p class="small center">The mouse is also paused. Probably.</p>
+    <nav class="menu-btns center">
+      <button data-act="resume" class="primary">Resume</button>
+      <button data-act="settings">Settings</button>
+      <button data-act="tutorial">How to Play</button>
+      <button data-act="quit">Quit to Main Menu</button>
+    </nav>
+  </div>
+</div>
+
+<!-- lose -->
+<div id="lose" class="screen end">
+  <div class="end-inner">
+    <h1 class="big red">YOU LOSE</h1>
+    <p id="cause" class="cause"></p>
+    <p id="loseStats" class="stats"></p>
+    <nav class="menu-btns center row-btns">
+      <button data-act="retry" class="primary">Try Again</button>
+      <button data-act="menu">Main Menu</button>
+    </nav>
+  </div>
+</div>
+
+<!-- win -->
+<div id="win" class="screen end">
+  <div class="end-inner">
+    <h1 class="big gold">YOU ESCAPED</h1>
+    <p class="cause">Lord Al has escaped the Christmas Market. The mouse remains at large.</p>
+    <p id="winStats" class="stats"></p>
+    <nav class="menu-btns center row-btns">
+      <button data-act="retry" class="primary">Play Again</button>
+      <button data-act="endless">Endless Mode</button>
+      <button data-act="menu">Main Menu</button>
+    </nav>
+  </div>
+</div>
+
+<div id="error" class="screen"><div class="panel"><h2>The telly won't turn on</h2><p id="errorText"></p></div></div>
+
+<script type="module">
+  // Three.js from a CDN (zero build step). jsDelivr first, unpkg as a fallback.
+  const CDNS = [
+    'https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js',
+    'https://unpkg.com/three@0.187.0/build/three.module.js',
+  ];
+  const FILES = ['util', 'textures', 'audio', 'market', 'room', 'hands', 'mouse', 'hospital', 'main'];
+  const bar = document.getElementById('loadBar'), txt = document.getElementById('loadText');
+  const fail = (msg) => {
+    document.getElementById('loading').classList.remove('show');
+    document.getElementById('error').classList.add('show');
+    document.getElementById('errorText').textContent = msg;
+  };
+  let THREE = null;
+  for (const url of CDNS) {
+    try { THREE = await import(url); break; } catch (e) { console.warn('three.js CDN failed:', url, e); }
+  }
+  if (!THREE) {
+    fail('Three.js could not be downloaded from the CDN. Check your internet connection and reload.');
+  } else {
+    window.THREE = THREE;
+    bar.style.width = '30%';
+    try {
+      // plain <script> files: these work from file:// as well as GitHub Pages
+      for (let i = 0; i < FILES.length; i++) {
+        txt.textContent = ['Polishing the crown…', 'Painting the wallpaper…', 'Tuning the carols…', 'Planting the market…', 'Dusting the telly…', 'Warming Lord Al\'s hands…', 'Something stirs in the corridor…', 'Summoning a physician…', 'Almost ready…'][i];
+        await new Promise((res, rej) => {
+          const s = document.createElement('script');
+          s.src = 'js/' + FILES[i] + '.js';
+          s.onload = res; s.onerror = () => rej(new Error('Missing file js/' + FILES[i] + '.js'));
+          document.head.appendChild(s);
+        });
+        bar.style.width = (30 + ((i + 1) / FILES.length) * 50) + '%';
+      }
+      await window.LA.boot((p, t) => { bar.style.width = (80 + p * 20) + '%'; if (t) txt.textContent = t; });
+    } catch (e) {
+      console.error(e);
+      fail('Something went wrong while building the game: ' + e.message);
+    }
+  }
+</script>
+</body>
+</html>
