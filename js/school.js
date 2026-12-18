@@ -124,7 +124,7 @@
         </div>
         <div id="cwSpec"></div>
         <div id="cwSkip">Host: press <b>Space</b> to skip the intro</div>
-        <div id="cwWait"><div><p class="k">YOU ARE THE KILLER</p><h2 id="cwWaitName">CLONE EVAN</h2><p id="cwWaitTxt">Waiting outside the school…</p><div id="cwWaitCount">15</div><p class="small">The Survivors are scattering, hunting for keys and setting trip wires.<br><b>Shift</b> sprint · <b>Click</b> grab · <b>Q</b> / <b>Right-click</b> SCREAM · <b>E</b> curtains</p></div></div>
+        <div id="cwWait"><div><p class="k">YOU ARE THE KILLER</p><h2 id="cwWaitName">CLONE EVAN</h2><p id="cwWaitTxt">Waiting outside the school…</p><div id="cwWaitCount">15</div><p class="small">The Survivors are scattering, hunting for keys and setting trip wires.<br><span class="cw-keys"><b>Shift</b> sprint · <b>Click</b> grab · <b>Q</b> / <b>Right-click</b> SCREAM · <b>E</b> curtains</span><span class="cw-tkeys"><b>GRAB</b> bite · <b>SCREAM</b> reveal everyone · <b>USE</b> curtains &amp; vents</span></p></div></div>
         <div id="cwPhone"><div class="ph-head"><span>!</span>EMERGENCY ALERT</div><p>⚠️ EMERGENCY ALERT: IT'S IN THE SCHOOL. GET THE KEYS AND ESCAPE THROUGH THE EXIT.</p></div>`;
       document.body.appendChild(h);
     }
@@ -357,6 +357,27 @@
       if (!P.alive || P.escaped || this.deathCam || P.ventT > 0) return false;
       if (this.phase === 'prep') return P.role === 'surv';
       return this.phase === 'hunt';
+    }
+    touchOn() { return !!(LA.Touch && LA.Touch.on); }
+    /** ◀ / ▶ on the touch overlay */
+    specStep(d) { if (this.spectating()) this.specIdx += d; }
+    /** What the touch overlay should show this frame (null = nothing). */
+    touchInfo() {
+      if (!this.active) return null;
+      const P = this.local; if (!P) return null;
+      let mode = 'none';
+      if (this.phase === 'intro') mode = 'intro';
+      else if (this.spectating()) mode = 'spec';
+      else if (this.controllable(P) && !(P.role === 'killer' && !P.spawned)) mode = 'play';
+      const killer = P.role === 'killer';
+      return {
+        mode, role: killer ? 'killer' : 'surv',
+        ready: mode === 'play' && !!this.canUse,
+        flash: !!P.flash,
+        abilName: killer ? 'SCREAM' : 'TRIP WIRE', abilT: P.abilT || 0, abilMax: CFG.ABILITY_CD,
+        exhausted: !!P.exhausted,
+        skip: this.phase === 'intro' && this.isAuth && this.ctx.net !== 'client',
+      };
     }
     spectating() { return this.active && this.local && this.local.role === 'surv' && !this.local.alive && !this.deathCam && this.phase === 'hunt'; }
 
@@ -704,6 +725,7 @@
       this.endIntro();
       const P = this.local;
       if (P && P.role === 'killer') { $('cwWait').classList.add('show'); $('cwWaitName').textContent = KNAME[P.kind].toUpperCase(); }
+      else if (this.touchOn()) this.ctx.hint('<b>Left thumb</b> walk · <b>right thumb</b> look · <b>USE</b> pick up / unlock · <b>TRIP WIRE</b> stuns the Killer', 6);
       else this.ctx.hint('<b>WASD</b> move · <b>Shift</b> sprint · <b>F</b>/<b>L</b> torch · <b>E</b> pick up / unlock · <b>Q</b> / <b>Right-click</b> Zebra Trip Wire', 6);
       this.ctx.sub('[' + KNAME[this.killer.kind] + ' arrives in 15 seconds — scatter!]', 4);
     }
@@ -722,7 +744,7 @@
       this.ctx.sub(ARRIVE[K.kind], 4);
       this.countText(KNAME[K.kind].toUpperCase() + ' HAS ARRIVED', 2.4, true);
       if (this.ai) this.ai.state = 'patrol';
-      if (K.local) this.ctx.hint('Hunt them down! <b>Click</b> to grab · <b>Shift</b> sprint · <b>Q</b> SCREAM reveals everyone for 2 s', 5);
+      if (K.local) this.ctx.hint(this.touchOn() ? 'Hunt them down! <b>GRAB</b> to bite · <b>SCREAM</b> reveals everyone for 2 s' : 'Hunt them down! <b>Click</b> to grab · <b>Shift</b> sprint · <b>Q</b> SCREAM reveals everyone for 2 s', 5);
     }
     countText(text, dur, big) {
       const el = $('cwCount'); el.textContent = text; el.classList.toggle('big', !!big); el.classList.add('show');
@@ -867,14 +889,14 @@
       if (t > 3.0) {
         this.deathCam = null;
         if (K) { K.rig.head.scale.setScalar(1); if (K.rig.faceGrin) K.rig.face.material = K.rig.faceGrin; K.rig.group.visible = !K.local; }
-        if (this.phase === 'hunt' && [...this.players.values()].some((Q) => Q.role === 'surv' && Q.alive)) { C.fade(0, 0.8); C.hint('You were caught. <b>Click</b> / <b>Space</b> to switch who you watch', 4); }
+        if (this.phase === 'hunt' && [...this.players.values()].some((Q) => Q.role === 'surv' && Q.alive)) { C.fade(0, 0.8); C.hint(this.touchOn() ? 'You were caught. Tap <b>◀ ▶</b> to switch who you watch' : 'You were caught. <b>Click</b> / <b>Space</b> to switch who you watch', 4); }
       }
     }
     updateSpectate(dt) {
       const alive = [...this.players.values()].filter((p) => p.role === 'surv' && p.alive && !p.escaped);
       const cam = this.camera;
       if (!alive.length) { const K = this.killer; if (K) this.chaseCam(K, dt, 3.2); return; }
-      const T = alive[this.specIdx % alive.length];
+      const n = alive.length, T = alive[((this.specIdx % n) + n) % n];
       this.chaseCam(T, dt, 2.6);
       const el = $('cwSpec'); el.textContent = 'SPECTATING ' + T.name.toUpperCase(); el.classList.add('show');
       void cam;
@@ -1167,18 +1189,21 @@
       const sens = 0.0022 * U.settings.sensitivity;
       const frozen = P.stunT > 0 || P.freezeT > 0;
       if (!frozen) { P.yaw += inp.dx * sens; P.pitch = U.clamp(P.pitch - inp.dy * sens, -1.35, 1.35); }
-      const mx = (k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) - (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0);
-      const mz = (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0);
+      let mx = (k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) - (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0);
+      let mz = (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0);
+      const tm = inp.touch;   // the touch joystick: analogue, so a light push walks slowly
+      if (tm && !mx && !mz && (tm.x || tm.y)) { mx = tm.x; mz = tm.y; }
+      this.touchUI = !!tm;
       const T = P.role === 'killer' ? CFG.KILL : CFG.SURV;
       const fx = Math.sin(P.yaw), fz = -Math.cos(P.yaw), rx = Math.cos(P.yaw), rz = Math.sin(P.yaw);
       let vx = fx * mz + rx * mx, vz = fz * mz + rz * mx;
       const l = Math.hypot(vx, vz); if (l > 1) { vx /= l; vz /= l; }
       const moving = l > 0 && !frozen;
-      const running = moving && (k.has('ShiftLeft') || k.has('ShiftRight')) && !P.exhausted && P.stam > 0 && mz >= 0;
+      const running = moving && (k.has('ShiftLeft') || k.has('ShiftRight') || (tm && tm.sprint)) && !P.exhausted && P.stam > 0 && mz >= -0.2;
       this.stamina(P, running, dt, T);
       let sp = frozen ? 0 : running ? T.sprint : T.walk;
       if (this.map.inCurtain(P.x, P.z)) sp *= 0.6;
-      if (mz < 0 && !mx) sp *= 0.8;                                   // backpedalling is slower
+      if (mz < 0 && Math.abs(mx) < 0.3) sp *= 0.8;                    // backpedalling is slower
       P.vx = U.damp(P.vx, moving ? vx * sp : 0, 14, dt); P.vz = U.damp(P.vz, moving ? vz * sp : 0, 14, dt);
       const ox = P.x, oz = P.z;
       [P.x, P.z] = this.map.move(P.x, P.z, P.vx * dt, P.vz * dt, CFG.RADIUS);
@@ -1189,7 +1214,8 @@
       if (this.promptT <= 0) {
         this.promptT = 0.12;
         const t = this.findInteract(), el = $('cwPrompt');
-        if (t) { el.textContent = (t.ok ? 'E — ' : '') + t.text; el.classList.toggle('no', !t.ok); el.classList.add('show'); } else el.classList.remove('show');
+        this.canUse = !!(t && t.ok);
+        if (t) { el.textContent = (t.ok && !this.touchUI ? 'E — ' : '') + t.text; el.classList.toggle('no', !t.ok); el.classList.add('show'); } else el.classList.remove('show');
       }
     }
 

@@ -2,7 +2,11 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#000000">
 <title>Lord Al's Silent Night</title>
 <meta name="claude:search" content="A first-person comedy-horror browser game. You play Lord Al, sitting in a dark bedroom playing a Christmas-market shooter on a glowing CRT TV, blasting talking Christmas trees with a candy cane gun while listening for a giant mouse outside the door. Switch the console off in time or face a jumpscare and the Black Plague. Phasmophobia meets zombies-style arcade wave shooter.">
 <meta name="description" content="Lord Al plays a Christmas-market shooter on his telly. Something is coming down the corridor. A 3D comedy-horror game built with Three.js — solo or with up to 4 friends on the royal sofa.">
@@ -131,6 +135,15 @@
           <tr><td>Click</td><td><b>Killer:</b> grab a Survivor</td></tr>
           <tr><td>Space</td><td>Host: skip the intro · when spectating: next player</td></tr>
         </table>
+        <h3>On a phone or tablet</h3>
+        <table class="keys">
+          <tr><td>Left thumb</td><td>Joystick: walk (push further to go faster)</td></tr>
+          <tr><td>Right thumb</td><td>Drag anywhere to look (speed in Settings)</td></tr>
+          <tr><td>USE · SPRINT</td><td>Interact (glows when there's something to use) · sprint (hold, or tap to toggle in Settings)</td></tr>
+          <tr><td>TORCH / GRAB</td><td>Torch on / off (Survivors) · grab (Killer)</td></tr>
+          <tr><td>ABILITY</td><td>Trip Wire / Scream, with its 30 s cooldown ring</td></tr>
+          <tr><td>◀ ▶ · II</td><td>Switch who you watch when caught · pause</td></tr>
+        </table>
       </section>
     </div>
     <button class="close" data-act="back">Back</button>
@@ -164,6 +177,7 @@
         <div class="opt"><span>Your Survivor skin</span><div class="chips" data-skin="surv"></div></div>
         <div class="opt"><span>Your Killer skin (if you're picked)</span><div class="chips" data-skin="kill"></div></div>
         <div class="opt-row">School graphics <span class="quality inline"><button data-sg="high">High</button><button data-sg="balanced">Balanced</button></span></div>
+        <div class="opt-row">Controls <span class="quality inline ctl"><button data-ctl="auto">Auto</button><button data-ctl="touch">Touch</button><button data-ctl="keys">Keyboard</button></span></div>
       </div>
       <div id="hostCtl" class="host-ctl">
         <span id="classicStart"><button data-act="escape" class="bigbtn primary">Start Escape</button>
@@ -190,6 +204,7 @@
     <div class="opt"><span>Your Survivor skin</span><div class="chips" data-skin="surv"></div></div>
     <div class="opt"><span>The Killer</span><div class="chips" data-skin="kill"></div></div>
     <div class="opt-row">School graphics <span class="quality inline"><button data-sg="high">High</button><button data-sg="balanced">Balanced</button></span></div>
+    <div class="opt-row">Controls <span class="quality inline ctl"><button data-ctl="auto">Auto</button><button data-ctl="touch">Touch</button><button data-ctl="keys">Keyboard</button></span></div>
     <nav class="menu-btns">
       <button data-act="clone" class="primary">Start Clone Wars <small>Solo vs the AI Killer</small></button>
       <button data-act="tutorial">How to Play</button>
@@ -236,10 +251,15 @@
     <div class="row">Clone Wars school
       <span class="quality inline"><button data-sg="high">High</button><button data-sg="balanced">Balanced</button></span>
     </div>
+    <div class="row">Clone Wars controls <span class="quality inline ctl"><button data-ctl="auto">Auto</button><button data-ctl="touch">Touch</button><button data-ctl="keys">Keyboard</button></span></div>
+    <label class="row">Touch look speed <input id="setTouchLook" type="range" min="30" max="300"></label>
+    <div class="row">Touch sprint button
+      <span class="quality inline"><button data-spm="hold">Hold</button><button data-spm="toggle">Tap to toggle</button></span>
+    </div>
     <label class="row check"><input id="setSubs" type="checkbox"> Subtitles for sound cues</label>
     <label class="row check"><input id="setTTS" type="checkbox"> Trees speak aloud (text-to-speech)</label>
     <label class="row check"><input id="setFps" type="checkbox"> Show FPS</label>
-    <p class="small">Low: no shadows, smaller TV image, 1× pixel ratio — built for Chromebooks. High: sharp shadows, 4× MSAA telly, up to 1.5× pixel ratio. Anti-aliasing changes apply after a reload. Clone Wars school — High: 1.5× pixel ratio, every torch is a real light; Balanced: 1× pixel ratio, shorter view distance, friends' torches drawn as cheap beams.</p>
+    <p class="small">Low: no shadows, smaller TV image, 1× pixel ratio — built for Chromebooks. High: sharp shadows, 4× MSAA telly, up to 1.5× pixel ratio. Anti-aliasing changes apply after a reload. Clone Wars school — High: 1.5× pixel ratio, every torch is a real light; Balanced: 1× pixel ratio, shorter view distance, friends' torches drawn as cheap beams. Controls — Auto shows the touch controls on phones and tablets (and as soon as you touch the screen), and goes back to keyboard &amp; mouse when you press WASD; right now: <span id="ctlNow">keyboard &amp; mouse</span>.</p>
     <button class="close" data-act="back">Back</button>
   </div>
 </div>
@@ -252,6 +272,7 @@
     <div id="pauseGfx" class="row center-row" style="display:none">School graphics
       <span class="quality inline"><button data-sg="high">High</button><button data-sg="balanced">Balanced</button></span>
     </div>
+    <div id="pauseCtl" class="row center-row" style="display:none">Controls <span class="quality inline ctl"><button data-ctl="auto">Auto</button><button data-ctl="touch">Touch</button><button data-ctl="keys">Keyboard</button></span></div>
     <nav class="menu-btns center">
       <button data-act="resume" class="primary">Resume</button>
       <button data-act="settings">Settings</button>
@@ -297,7 +318,7 @@
     'https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js',
     'https://unpkg.com/three@0.187.0/build/three.module.js',
   ];
-  const FILES = ['util', 'textures', 'avatar', 'audio', 'market', 'room', 'hands', 'mouse', 'skinwalker', 'hospital', 'cutscenes', 'net', 'customizer', 'school-map', 'school-chars', 'school', 'main'];
+  const FILES = ['util', 'textures', 'avatar', 'audio', 'market', 'room', 'hands', 'mouse', 'skinwalker', 'hospital', 'cutscenes', 'net', 'customizer', 'school-map', 'school-chars', 'school', 'touch', 'main'];
   const bar = document.getElementById('loadBar'), txt = document.getElementById('loadText');
   const fail = (msg) => {
     document.getElementById('loading').classList.remove('show');
@@ -316,7 +337,7 @@
     try {
       // plain <script> files: these work from file:// as well as GitHub Pages
       for (let i = 0; i < FILES.length; i++) {
-        txt.textContent = ['Polishing the crown…', 'Painting the wallpaper…', 'Tailoring the royal robes…', 'Tuning the carols…', 'Planting the market…', 'Plumping the velvet sofa…', 'Warming Lord Al\'s hands…', 'Something stirs in the corridor…', 'Something stirs inside the telly…', 'Summoning a physician…', 'Digging a few graves…', 'Inviting friends over…', 'Laying out the wardrobe…', 'Drawing up the school floor plan…', 'Something is cloning itself…', 'Locking the school doors…', 'Almost ready…'][i];
+        txt.textContent = ['Polishing the crown…', 'Painting the wallpaper…', 'Tailoring the royal robes…', 'Tuning the carols…', 'Planting the market…', 'Plumping the velvet sofa…', 'Warming Lord Al\'s hands…', 'Something stirs in the corridor…', 'Something stirs inside the telly…', 'Summoning a physician…', 'Digging a few graves…', 'Inviting friends over…', 'Laying out the wardrobe…', 'Drawing up the school floor plan…', 'Something is cloning itself…', 'Locking the school doors…', 'Fitting the touch controls…', 'Almost ready…'][i];
         await new Promise((res, rej) => {
           const s = document.createElement('script');
           s.src = 'js/' + FILES[i] + '.js';

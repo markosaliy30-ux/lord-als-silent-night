@@ -114,6 +114,19 @@ The school is properly dark. There is only a faint ambient light, so Survivors n
 
 **School graphics: High / Balanced** is in the Clone Wars lobby, in Settings and on the pause menu. Balanced lowers the render scale and the fog distance, and draws friends' torches as cheap beam cones instead of real lights.
 
+**Playing on a phone or tablet.** Clone Wars has full touch controls, so friends can join from their phones (hold the phone sideways):
+
+- **Left thumb:** a floating joystick. Put your thumb down anywhere on the left side and push; a light push walks slowly.
+- **Right thumb:** drag anywhere on the right side to look around.
+- **Buttons** (bottom-right, in a thumb arc): **USE** (glows when there's a key, door, boards, curtain or vent to use), **SPRINT** (hold, or tap to toggle), **TORCH** for Survivors or **GRAB** for the Killer, and **ABILITY** (Zebra Trip Wire or Scream, with the 30 s cooldown drawn as a ring).
+- **II** (top-right) pauses. When you've been caught, **◀ ▶** switch who you watch. The host gets a **Skip intro** button.
+- Each finger is tracked separately, so you can walk, look and press a button at the same time.
+- The first tap of a round goes full screen where the browser allows it (Android; iPhone Safari keeps its bars). In portrait you get a "Rotate your phone to landscape" prompt.
+- **Controls: Auto / Touch / Keyboard** is in the Clone Wars lobby, the pause menu and Settings. **Auto** uses touch on phones and tablets and switches live: touch the screen and the touch controls appear, press WASD and you're back on keyboard and mouse. That way a touchscreen laptop or Chromebook still gets pointer lock. Settings also has **Touch look speed** and **Touch sprint button: Hold / Tap to toggle**.
+- Phones and tablets start on the **Balanced** school graphics.
+
+The classic sofa modes are still keyboard and mouse only.
+
 **Clone Evan** (the default Killer) is lanky and hunched, with arms that hang past his knees. He wears a forest-green crewneck and has short dark curly hair, a wide stare and a huge toothy grin. His jaw is hinged, so it gapes open for the bite. **Janitor Hurreye** (the default Survivor) wears a dark navy zip-up jumpsuit with buttoned chest pockets, a grey name patch and a white T-shirt collar, and carries a broom across his back. Both are sculpted from capsules, tapered limbs and rounded joints with painted canvas textures. No photos are used.
 
 ## Customize Lord Al
@@ -190,6 +203,7 @@ js/customizer.js  the Customize Lord Al panel with its live 3D preview
 js/school-map.js  Clone Wars: the school (ASCII tile-grid floor plan, solid box walls, textures, instanced furniture, doors, collision, A* nav grid)
 js/school-chars.js Clone Wars: Clone Evan, Janitor Hurreye and the other skins, animations, phone, headless corpses, view-models
 js/school.js      Clone Wars: rounds, roles, items, abilities, AI killer, cutscenes, HUD, host-authoritative sync
+js/touch.js       Clone Wars touch controls: joystick, drag-to-look, action buttons, rotate prompt
 js/main.js        state machine, input, cameras, UI, multiplayer glue, render loop
 ```
 

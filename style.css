@@ -389,3 +389,185 @@ body.school #alert { top: 40vh; }
   .cw-panel .menu-btns button.primary { font-size: 24px; flex-basis: 100%; }
   .cw-panel .menu-btns button small { display: inline; margin-left: 8px; }
 }
+
+/* =====================================================================
+   Touch controls (js/touch.js) — phones & tablets, Clone Wars only
+   ===================================================================== */
+:root {
+  --st: env(safe-area-inset-top, 0px); --sr: env(safe-area-inset-right, 0px);
+  --sb: env(safe-area-inset-bottom, 0px); --sl: env(safe-area-inset-left, 0px);
+  --tb: clamp(50px, 15vh, 76px);   /* touch button size */
+}
+html, body { overscroll-behavior: none; }
+canvas#game, #cwHud, #touchUI {
+  touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
+}
+html.touchdev button, html.touchdev .chip { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+body.touch #clickToPlay { display: none !important; }
+/* the HUD respects notches / rounded corners */
+#cwHud { top: var(--st); right: var(--sr); bottom: var(--sb); left: var(--sl); }
+
+#touchUI { position: fixed; inset: 0; z-index: 10; display: none; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; }
+#touchUI.on { display: block; }
+#touchUI .tc-btn, #touchUI .tc-stick { display: none; }
+#touchUI .tc-pause { display: flex; }
+#touchUI[data-mode="play"] .tc-stick,
+#touchUI[data-mode="play"] .tc-use,
+#touchUI[data-mode="play"] .tc-sprint,
+#touchUI[data-mode="play"] .tc-abil,
+#touchUI[data-mode="play"][data-role="surv"] .tc-flash,
+#touchUI[data-mode="play"][data-role="killer"] .tc-grab,
+#touchUI[data-mode="spec"] .tc-spec,
+#touchUI[data-mode="intro"] .tc-skip:not(.hide) { display: flex; }
+
+/* joystick: rests bottom-left, jumps under the thumb while held */
+.tc-stick {
+  position: absolute; left: calc(var(--sl) + 96px); top: calc(100% - var(--sb) - 96px); width: 124px; height: 124px; margin: -62px 0 0 -62px;
+  border-radius: 50%; background: radial-gradient(circle, rgba(255,255,255,0.05) 0%, rgba(255,255,255,0.08) 62%, rgba(255,255,255,0.02) 100%);
+  border: 1.5px solid rgba(255,255,255,0.18); box-shadow: inset 0 0 20px rgba(0,0,0,0.5); opacity: 0.55; pointer-events: none;
+  align-items: center; justify-content: center; transition: opacity 0.15s;
+}
+.tc-stick.live { opacity: 0.95; transition: none; }
+.tc-knob {
+  width: 54px; height: 54px; border-radius: 50%; background: radial-gradient(circle at 40% 35%, rgba(255,255,255,0.45), rgba(150,160,180,0.25) 60%, rgba(40,40,50,0.4));
+  border: 1.5px solid rgba(255,255,255,0.4); box-shadow: 0 2px 10px rgba(0,0,0,0.6);
+}
+
+.tc-btn {
+  position: absolute; width: var(--tb); height: var(--tb); border-radius: 50%; padding: 0; margin: 0;
+  flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+  background: radial-gradient(circle at 50% 38%, rgba(40,40,48,0.62), rgba(6,6,10,0.72)); color: rgba(240,234,220,0.92);
+  border: 1.5px solid rgba(255,255,255,0.22); box-shadow: 0 3px 12px rgba(0,0,0,0.55), inset 0 0 14px rgba(0,0,0,0.6);
+  font-family: inherit; cursor: pointer; overflow: hidden; transition: transform 0.06s, background 0.1s, border-color 0.15s;
+}
+.tc-btn b { font-size: calc(var(--tb) * 0.3); line-height: 1; font-weight: 800; }
+.tc-btn span { font-size: calc(var(--tb) * 0.14); font-weight: 700; letter-spacing: 0.1em; opacity: 0.8; }
+.tc-btn.down { transform: scale(0.92); background: radial-gradient(circle, rgba(90,90,100,0.7), rgba(20,20,26,0.8)); }
+
+/* the thumb arc, bottom-right */
+.tc-use { width: calc(var(--tb) * 1.22); height: calc(var(--tb) * 1.22); right: calc(var(--sr) + 18px); bottom: calc(var(--sb) + 18px); border-color: rgba(255,220,120,0.35); }
+.tc-use b { color: #ffe7a6; }
+.tc-use.ready { border-color: rgba(255,220,120,0.95); animation: tcPulse 0.9s ease-in-out infinite; }
+.tc-sprint { right: calc(var(--sr) + 32px + var(--tb) * 1.22); bottom: calc(var(--sb) + 12px); }
+.tc-sprint.down, .tc-sprint.latched { border-color: rgba(127,227,154,0.9); background: radial-gradient(circle, rgba(40,110,60,0.7), rgba(8,30,14,0.8)); }
+.tc-sprint.tired { opacity: 0.45; }
+#touchUI[data-role="killer"] .tc-sprint.down, #touchUI[data-role="killer"] .tc-sprint.latched { border-color: rgba(255,90,90,0.9); background: radial-gradient(circle, rgba(120,20,26,0.7), rgba(30,4,6,0.8)); }
+.tc-flash, .tc-grab { right: calc(var(--sr) + 18px + var(--tb) * 0.11); bottom: calc(var(--sb) + 32px + var(--tb) * 1.22); }
+.tc-flash.lit { border-color: rgba(255,240,190,0.85); box-shadow: 0 0 16px rgba(255,230,160,0.35), inset 0 0 14px rgba(0,0,0,0.5); }
+.tc-flash.lit b { color: #fff3c4; }
+.tc-grab { border-color: rgba(255,70,80,0.7); background: radial-gradient(circle at 50% 38%, rgba(110,10,18,0.7), rgba(30,2,6,0.8)); }
+.tc-abil { right: calc(var(--sr) + 24px + var(--tb) * 1.16); bottom: calc(var(--sb) + 24px + var(--tb) * 1.06); --cd: 0; }
+.tc-abil::after {   /* the cooldown sweep */
+  content: ''; position: absolute; inset: 0; border-radius: 50%;
+  background: conic-gradient(rgba(0,0,0,0.72) calc(var(--cd) * 360deg), transparent 0);
+}
+.tc-abil b, .tc-abil span, .tc-abil i { position: relative; z-index: 1; }
+.tc-abil b { font-size: calc(var(--tb) * 0.2); color: #e0b860; }
+.tc-abil span { font-size: calc(var(--tb) * 0.13); letter-spacing: 0.04em; }
+.tc-abil i { font-style: normal; font-size: calc(var(--tb) * 0.17); font-weight: 800; color: #ccc; }
+.tc-abil:not(.cool) { border-color: rgba(127,227,154,0.8); box-shadow: 0 0 14px rgba(127,227,154,0.3); }
+.tc-abil:not(.cool) i { color: #7fe39a; font-size: calc(var(--tb) * 0.13); }
+#touchUI[data-role="killer"] .tc-abil:not(.cool) { border-color: rgba(255,80,90,0.85); box-shadow: 0 0 14px rgba(255,60,70,0.4); }
+#touchUI[data-role="killer"] .tc-abil:not(.cool) i { color: #ff8a96; }
+
+.tc-pause {
+  top: calc(var(--st) + 10px); right: calc(var(--sr) + 10px); width: 42px; height: 42px; border-radius: 10px;
+  flex-direction: row; gap: 6px; opacity: 0.8;
+}
+.tc-pause span { width: 5px; height: 16px; border-radius: 2px; background: rgba(255,255,255,0.85); opacity: 1; }
+.tc-spec { width: 60px; height: 60px; bottom: calc(var(--sb) + 22px); font-size: 22px; color: #cfd8ff; border-color: rgba(160,180,255,0.4); }
+.tc-prev { left: calc(50% - 96px); }
+.tc-next { left: calc(50% + 36px); }
+.tc-skip {
+  right: calc(var(--sr) + 16px); bottom: calc(var(--sb) + 16px); width: auto; height: 44px; padding: 0 18px; border-radius: 22px;
+  font-size: 13px; font-weight: 700; letter-spacing: 0.12em;
+}
+@keyframes tcPulse {
+  0%, 100% { box-shadow: 0 0 8px rgba(255,210,110,0.25), inset 0 0 14px rgba(0,0,0,0.6); }
+  50% { box-shadow: 0 0 24px rgba(255,210,110,0.7), inset 0 0 10px rgba(255,210,110,0.15); }
+}
+@media (prefers-reduced-motion: reduce) { .tc-use.ready { animation: none; box-shadow: 0 0 18px rgba(255,210,110,0.6); } }
+
+/* the HUD, rearranged around the thumbs */
+.cw-tkeys { display: none; }
+body.touch .cw-keys { display: none; }
+body.touch .cw-tkeys { display: inline; }
+body.touch #cwSkip { display: none; }
+body.touch #cwAbility { display: none; }              /* the ABILITY button shows the cooldown */
+body.touch #cwSpec::after { content: '   ·   tap ◀ ▶'; }
+body.touch #cwHud .cw-bottom { bottom: 10px; gap: 10px; }
+body.touch .cw-stam { width: clamp(110px, 24vw, 240px); }
+body.touch #cwItems .slot { width: 50px; height: 50px; font-size: 9px; padding-bottom: 4px; }
+body.touch #cwItems .slot.full::before { top: 7px; width: 22px; height: 22px; margin-left: -11px; }
+body.touch #cwRole { left: 12px; top: 10px; }
+body.touch #cwTeam { left: 12px; }
+body.touch.school #subs { bottom: calc(var(--sb) + 78px); max-width: 50vw; }
+body.touch #cwPrompt { top: calc(50% + 26px); font-size: 14px; }
+body.touch #fps { right: calc(var(--sr) + 60px); }
+
+/* small landscape screens (phones) */
+@media (max-height: 500px) {
+  #cwHud .cw-top { top: 6px; }
+  #cwTimer { font-size: 22px; }
+  #cwPhase { font-size: 10px; margin-top: 2px; }
+  #cwLoc { font-size: 11px; }
+  #cwRole { font-size: 10px; padding: 3px 8px; }
+  #cwSpec { top: 52px; font-size: 12px; }
+  #cwCount { top: 26vh; font-size: 18px; }
+  #cwPhone { top: 6vh; width: min(380px, 62vw); }
+  #cwPhone p { font-size: 15px; padding: 10px 14px 12px; }
+  #cwWait h2 { font-size: clamp(34px, 10vh, 60px); }
+  #cwWaitCount { font-size: 42px; margin-bottom: 6px; }
+  #cwWait .small { font-size: 12px; line-height: 1.5; }
+  body.school #hint { top: 58px; font-size: 13px; }
+  #subs .line { font-size: 14px; }
+  .tc-stick { width: 108px; height: 108px; margin: -54px 0 0 -54px; left: calc(var(--sl) + 84px); top: calc(100% - var(--sb) - 84px); }
+  .tc-knob { width: 46px; height: 46px; }
+}
+
+/* "Rotate your phone" — portrait on a touch device */
+#rotateMsg {
+  position: fixed; inset: 0; z-index: 50; display: none; align-items: center; justify-content: center; text-align: center;
+  background: radial-gradient(circle at 50% 45%, #1a0a10, #000 75%); color: #f2ecdc; padding: 24px;
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+#rotateMsg p { margin: 8px 0; font-size: 19px; }
+#rotateMsg p.small { font-size: 14px; color: rgba(255,255,255,0.6); max-width: 30ch; margin: 0 auto 18px; }
+#rotateMsg b { color: #ffd890; }
+.rot-phone {
+  width: 54px; height: 92px; margin: 0 auto 18px; border: 3px solid #e0b860; border-radius: 10px; position: relative;
+  animation: rotPhone 2.4s ease-in-out infinite;
+}
+.rot-phone::after { content: ''; position: absolute; left: 50%; bottom: 6px; width: 10px; height: 3px; margin-left: -5px; border-radius: 2px; background: #e0b860; }
+.rot-ok { background: none; border: 1px solid rgba(255,255,255,0.3); color: rgba(255,255,255,0.75); border-radius: 18px; padding: 8px 18px; font-size: 14px; }
+@keyframes rotPhone { 0%, 25% { transform: rotate(0); } 55%, 85% { transform: rotate(-90deg); } 100% { transform: rotate(0); } }
+@media (orientation: portrait) and (max-width: 1100px) {
+  html.touchdev body:not(.portraitOK) #rotateMsg { display: flex; }
+}
+
+/* short landscape screens (phones): compact menus that scroll instead of clipping */
+@media (max-height: 500px) {
+  .screen { overflow-y: auto; -webkit-overflow-scrolling: touch; }
+  #menu { align-items: flex-start; }
+  .menu-col { padding-top: calc(var(--st) + 10px); padding-bottom: calc(var(--sb) + 12px); padding-left: calc(var(--sl) + 24px); }
+  .title { font-size: clamp(30px, 11vh, 46px); margin-bottom: 6px; }
+  .kicker { font-size: 13px; }
+  .menu-btns { gap: 0; }
+  .menu-btns button { font-size: 18px; min-height: 36px; padding: 2px; }
+  .menu-btns button.primary { font-size: 21px; }
+  .menu-btns button small { font-size: 12px; }
+  .quality { margin-top: 6px; }
+  .quality button { padding: 4px 10px; font-size: 13px; min-height: 32px; }
+  .panel { padding: 14px 18px; max-height: calc(100vh - 16px - var(--st) - var(--sb)); }
+  .panel h2 { font-size: 30px; margin-bottom: 6px; }
+  .panel p { font-size: 14px; margin-bottom: 6px; }
+  .panel .small { font-size: 12px; }
+  .panel.lobby { margin-left: calc(var(--sl) + 12px); width: min(560px, 70vw); }
+  .row { padding: 5px 0; font-size: 15px; }
+  .opt { margin-bottom: 6px; }
+  .chip { padding: 4px 10px; font-size: 13px; }
+  .close { margin-top: 10px; padding: 6px 24px; }
+  .big { font-size: clamp(40px, 16vh, 80px); margin-bottom: 8px; }
+  .cause { font-size: 17px; }
+  .stats { margin-bottom: 12px; font-size: 14px; }
+}

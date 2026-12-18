@@ -198,6 +198,7 @@
     $('grain').style.backgroundImage = `url(${LA.Tex.grainDataURL()})`;
     syncSettings();
     updateBest();
+    setupTouch();
     // game events
     LA.on('market:shoot', () => { room.flash = 1; hands.fire(); });
     LA.on('market:hit', () => { room.flash = Math.max(room.flash, 0.5); });
@@ -722,13 +723,50 @@
     document.addEventListener('pointerlockchange', () => {
       G.locked = document.pointerLockElement === canvas;
       if (G.locked) { G.lockedAt = performance.now(); G.lockFails = 0; G.awaitingLock = false; $('clickToPlay').classList.remove('show'); }
-      else if (live()) pause();
+      else if (live() && !touchPlay()) pause();
     });
     document.addEventListener('pointerlockerror', onLockFail);
   }
 
+  /* ---------- touch controls (phones / tablets) — Clone Wars only ---------- */
+  const touchPlay = () => !!(LA.Touch && LA.Touch.on) && G.mode === 'clone';
+  function setupTouch() {
+    const T = LA.Touch; if (!T) return;
+    T.init({
+      act(k) {
+        if (G.state !== 'school' || G.mpPaused) return;
+        A.init();
+        if (k === 'pause') pause();
+        else if (k === 'use') school.keyDown('KeyE');
+        else if (k === 'flash') school.keyDown('KeyF');
+        else if (k === 'abil') school.keyDown('KeyQ');
+        else if (k === 'grab') school.mouseDown(0);
+        else if (k === 'skip') school.keyDown('Space');
+        else if (k === 'prev') school.specStep(-1);
+        else if (k === 'next') school.specStep(1);
+      },
+      changed(on) {
+        // switched mid-round: drop / ask for pointer lock to match
+        if (G.state !== 'school') return;
+        if (on) { G.awaitingLock = false; $('clickToPlay').classList.remove('show'); if (document.pointerLockElement) document.exitPointerLock(); }
+        else if (!G.locked && !G.lockUnavailable && !G.mpPaused) { G.awaitingLock = true; $('clickToPlay').classList.add('show'); }
+      },
+    });
+    // phones: go full screen (and landscape where the browser allows) on the first tap of a round
+    document.addEventListener('touchend', () => {
+      if (G.fsTried || G.state !== 'school' || !touchPlay()) return;
+      G.fsTried = true;
+      const de = document.documentElement;
+      try {
+        const p = de.requestFullscreen ? de.requestFullscreen({ navigationUI: 'hide' }) : null;
+        const lock = () => { try { const o = screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape'); if (o && o.catch) o.catch(() => {}); } catch (e) { /* ignore */ } };
+        if (p && p.then) p.then(lock, () => {}); else lock();
+      } catch (e) { /* not supported (iPhone Safari) — fine */ }
+    }, { passive: true });
+  }
+
   function lockPointer() {
-    if (G.lockUnavailable || G.locked) return;
+    if (G.lockUnavailable || G.locked || touchPlay()) return;
     try {
       const p = canvas.requestPointerLock();
       if (p && typeof p.catch === 'function') p.catch(onLockFail);
@@ -816,6 +854,7 @@
   /** Solo: you (a Survivor) vs the AI killer. Must run inside the click (pointer lock). */
   function startCloneSolo() {
     A.init();
+    G.mode = 'clone';
     lockPointer();
     if (!school.built) school.build(renderer);
     const cfg = LA.School.makeConfig(school.map, [{ slot: 0, look: Look.current }], 'ai', Look.current.kill);
@@ -838,7 +877,7 @@
     });
     document.body.classList.add('playing', 'school');
     if (gesture) lockPointer();
-    else if (!G.locked && !G.lockUnavailable) { G.awaitingLock = true; $('clickToPlay').classList.add('show'); }
+    else if (!G.locked && !G.lockUnavailable && !touchPlay()) { G.awaitingLock = true; $('clickToPlay').classList.add('show'); }
   }
   /** The round is over: win / lose screen from this player's point of view. */
   function schoolEnd(res) {
@@ -892,6 +931,7 @@
     const cw = G.state === 'school';
     $('pauseNote').textContent = isMP() ? (cw ? 'The hunt keeps going — nobody else is paused!' : 'The game keeps running — your friends (and the mouse) don\'t pause!') : cw ? 'Clone Evan is also paused. Probably.' : 'The mouse is also paused. Probably.';
     $('pauseGfx').style.display = cw ? '' : 'none';
+    $('pauseCtl').style.display = cw ? '' : 'none';
     $('quitBtn').textContent = isMP() ? 'Leave Room' : 'Quit to Main Menu';
     // free the cursor so the pause menu can be clicked (P doesn't release pointer lock by itself)
     const unlock = () => { if (document.pointerLockElement) document.exitPointerLock(); };
@@ -1212,11 +1252,17 @@
     G.time += dt;
     LA.Customizer.update(dt);
     const st = G.state;
-    if (st === 'paused' || st === 'loading' || G.freeze) { G.dx = G.dy = 0; return; } // freeze: test hook
+    const T = LA.Touch;
+    if (T) T.sync(G.sceneMode === 'school' && st === 'school' && !G.mpPaused && school.active ? school.touchInfo() : null);
+    if (st === 'paused' || st === 'loading' || G.freeze) { G.dx = G.dy = 0; if (T) T.takeLook(); return; } // freeze: test hook
     if (G.sceneMode === 'school') {
       // Clone Wars runs its own world; main only feeds input and screen effects
       const live = st === 'school' && !G.mpPaused && !G.awaitingLock;
-      if (school.active) school.update(dt, { keys: live ? G.keys : EMPTY_KEYS, dx: live ? G.dx : 0, dy: live ? G.dy : 0 });
+      const tl = T ? T.takeLook() : null, tOn = !!(T && T.on);
+      if (school.active) school.update(dt, {
+        keys: live ? G.keys : EMPTY_KEYS, dx: live ? G.dx + (tl ? tl.dx : 0) : 0, dy: live ? G.dy + (tl ? tl.dy : 0) : 0,
+        touch: tOn ? { x: live ? T.move.x : 0, y: live ? T.move.y : 0, sprint: live && T.sprint } : null,
+      });
       G.flash = Math.max(0, G.flash - dt * 1.6);
       $('flash').style.opacity = Math.max(G.flash, G.flashHold || 0).toFixed(3);
       G.dx = 0; G.dy = 0;
