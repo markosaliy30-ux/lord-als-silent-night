@@ -722,6 +722,175 @@
   };
   A.stopHospital = () => { A.flatline(false); A.organ(false); A.windHowl(false); };
 
+  /* ---------------- CLONE WARS: the school ----------------
+     Map-wide cues (scream, zebra bray, stinger) go straight to master so
+     every player hears them at full volume wherever they are; footsteps,
+     doors and glitches are spatialised with spot(). None of this goes
+     through the TV speaker. */
+  let schoolAmbNodes = null;
+  A.schoolAmb = (on) => {
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    if (on && !schoolAmbNodes) {
+      // empty-building air handling: a low rumble, a faint mains hum, a slow "breathing" swell
+      const src = ctx.createBufferSource(); src.buffer = brownBuf; src.loop = true;
+      const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 160;
+      const g = gainNode(0.0001, roomBus); g.gain.setTargetAtTime(0.11, t, 1.2);
+      src.connect(lp); lp.connect(g); src.start(t);
+      const hum = ctx.createOscillator(); hum.frequency.value = 50;
+      const hg = gainNode(0.012, g); hum.connect(hg); hum.start(t);
+      const lfo = ctx.createOscillator(); lfo.frequency.value = 0.05;
+      const lg = gainNode(0.04); lfo.connect(lg); lg.connect(g.gain); lfo.start(t);
+      schoolAmbNodes = { src, hum, lfo, g };
+    } else if (!on && schoolAmbNodes) {
+      const n = schoolAmbNodes; schoolAmbNodes = null;
+      n.g.gain.setTargetAtTime(0.0001, t, 0.3);
+      for (const o of [n.src, n.hum, n.lfo]) o.stop(t + 1.5);
+    }
+  };
+  /** The killer arrives: a dissonant brass stab, a scraping violin and a sub boom. */
+  A.stinger = () => {
+    if (!ctx) return; const t = ctx.currentTime;
+    const out = gainNode(0.9, master); const w = gainNode(0.5, reverbIn); out.connect(w);
+    tone('sine', 70, t, 2.4, out, 0.9, { to: 28, attack: 0.01 });
+    noise(t, 1.0, out, 0.5, { type: 'lowpass', freq: 900, to: 120, brown: true });
+    for (const f of [55, 58.3, 77.8, 82.4, 116.5]) tone('sawtooth', f, t, 2.2, out, 0.11, { filter: 'lowpass', ff: 1600, fto: 300, attack: 0.02 });
+    const v = tone('sawtooth', 1850, t + 0.05, 2.0, out, 0.06, { to: 2350, glide: 2, filter: 'bandpass', ff: 2200, Q: 3, attack: 0.15 });
+    const l = ctx.createOscillator(); l.frequency.value = 7; const lg = gainNode(40); l.connect(lg); lg.connect(v.osc.detune); l.start(t); l.stop(t + 2.2);
+  };
+  /** Phone notification ping + an emergency-broadcast two-tone. */
+  A.phonePing = () => {
+    if (!ctx) return; const t = ctx.currentTime;
+    tone('sine', 1318.5, t, 0.16, master, 0.16); tone('sine', 1760, t + 0.12, 0.3, master, 0.16);
+    for (let i = 0; i < 3; i++) {
+      const s = t + 0.55 + i * 0.5;
+      tone('square', 853, s, 0.4, master, 0.035, { filter: 'lowpass', ff: 3000, hold: 0.3 });
+      tone('square', 960, s, 0.4, master, 0.035, { filter: 'lowpass', ff: 3000, hold: 0.3 });
+    }
+  };
+  /** Killer ability: a distorted, echoing screech heard across the whole school. */
+  A.cloneScream = () => {
+    if (!ctx) return; const t = ctx.currentTime;
+    const out = gainNode(0.9, master);
+    const dl = ctx.createDelay(1); dl.delayTime.value = 0.23; const fb = gainNode(0.45);
+    const dlf = ctx.createBiquadFilter(); dlf.type = 'lowpass'; dlf.frequency.value = 2200;
+    out.connect(dl); dl.connect(dlf); dlf.connect(fb); fb.connect(dl); dlf.connect(master);
+    const wet = gainNode(0.7, reverbIn); out.connect(wet);
+    const sh = ctx.createWaveShaper(); sh.curve = distCurve(30); const pre = gainNode(0.6); pre.connect(sh); sh.connect(out);
+    const vib = ctx.createOscillator(); vib.frequency.value = 11; const vg = gainNode(90); vib.connect(vg); vib.start(t); vib.stop(t + 2.4);
+    for (const [f, d] of [[820, 0], [1230, 7], [610, -12]]) {
+      const o = ctx.createOscillator(); o.type = 'sawtooth'; o.detune.value = d; vg.connect(o.detune);
+      o.frequency.setValueAtTime(f * 0.7, t); o.frequency.exponentialRampToValueAtTime(f * 1.35, t + 0.35);
+      o.frequency.exponentialRampToValueAtTime(f * 1.1, t + 1.3); o.frequency.exponentialRampToValueAtTime(f * 0.45, t + 2.2);
+      const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 1500; bp.Q.value = 1.2;
+      const g = gainNode(0); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.5, t + 0.08);
+      g.gain.setValueAtTime(0.45, t + 1.5); g.gain.exponentialRampToValueAtTime(0.0001, t + 2.3);
+      o.connect(bp); bp.connect(g); g.connect(pre); o.start(t); o.stop(t + 2.4);
+    }
+    noise(t, 2.1, pre, 0.35, { type: 'bandpass', freq: 2600, Q: 0.8, attack: 0.05, to: 900 });
+  };
+  /** Survivor trip wire: a ridiculous, unmistakable "HEE-HAW-BARK!" for the whole map. */
+  A.zebraBray = () => {
+    if (!ctx) return; const t0 = ctx.currentTime + 0.02;
+    const out = gainNode(1.0, master); const wet = gainNode(0.45, reverbIn); out.connect(wet);
+    const dl = ctx.createDelay(1); dl.delayTime.value = 0.31; const fb = gainNode(0.3);
+    out.connect(dl); dl.connect(fb); fb.connect(dl); fb.connect(master);
+    // the wire snapping first
+    tone('triangle', 420, t0, 0.35, out, 0.25, { to: 90 });
+    noise(t0, 0.05, out, 0.5, { type: 'highpass', freq: 2500 });
+    // a syllable: a buzzy reed voice through two formants
+    const syl = (t, f0, f1, dur, F1, F2, gain) => {
+      const o = ctx.createOscillator(); o.type = 'sawtooth';
+      o.frequency.setValueAtTime(f0, t); o.frequency.linearRampToValueAtTime(f1, t + dur);
+      const trem = ctx.createOscillator(); trem.frequency.value = 28; const tg = gainNode(f0 * 0.06); trem.connect(tg); tg.connect(o.frequency);
+      const a = ctx.createBiquadFilter(); a.type = 'bandpass'; a.frequency.value = F1; a.Q.value = 5;
+      const b = ctx.createBiquadFilter(); b.type = 'bandpass'; b.frequency.value = F2; b.Q.value = 7;
+      const g = gainNode(0); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(gain, t + 0.03);
+      g.gain.setValueAtTime(gain * 0.9, t + dur * 0.8); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(a); o.connect(b); a.connect(g); b.connect(g); g.connect(out);
+      o.start(t); o.stop(t + dur + 0.05); trem.start(t); trem.stop(t + dur + 0.05);
+      noise(t, dur * 0.5, g, 0.25, { type: 'bandpass', freq: F2, Q: 2 });
+    };
+    let t = t0 + 0.25;
+    for (let i = 0; i < 2; i++) {
+      syl(t, 880, 1040, 0.32, 380, 2300, 1.6); t += 0.34;        // HEE (inhaled squeal)
+      syl(t, 300, 210, 0.42, 700, 1100, 1.8); t += 0.48;         // HAW (rasping honk)
+    }
+    // BARK! — a short, yelping zebra bark
+    syl(t + 0.05, 620, 300, 0.16, 900, 1700, 2.2);
+    noise(t + 0.05, 0.12, out, 0.5, { type: 'bandpass', freq: 1200, Q: 1.5 });
+    syl(t + 0.3, 560, 280, 0.14, 900, 1700, 2.0);
+  };
+  /** Head bite: wet crunch, bone snaps, a thud. */
+  A.crunch = () => {
+    if (!ctx) return; const t = ctx.currentTime;
+    const out = gainNode(1.0, master);
+    tone('sine', 90, t, 0.45, out, 1.0, { to: 30 });
+    for (let i = 0; i < 9; i++) noise(t + i * 0.035 + R() * 0.02, 0.05, out, 0.6, { type: 'bandpass', freq: 700 + R() * 2200, Q: 2 });
+    for (let i = 0; i < 4; i++) noise(t + 0.05 + i * 0.07, 0.015, out, 0.8, { type: 'highpass', freq: 3500 });
+    noise(t, 0.6, out, 0.35, { type: 'lowpass', freq: 600, brown: true });
+    tone('sawtooth', 1400, t + 0.02, 0.5, out, 0.12, { to: 500, filter: 'bandpass', ff: 1800, Q: 2 });
+  };
+  /** The clone's electrical "glitch" buzz (spatial). */
+  A.glitchBuzz = (pos, loud = 1) => {
+    if (!ctx) return; const d = spot(pos, 0.3, 1.4 * loud); let t = ctx.currentTime;
+    for (let i = 0; i < 7; i++) {
+      const dur = 0.03 + R() * 0.09;
+      tone('square', [60, 120, 90, 240][i % 4] * (1 + R() * 0.05), t, dur, d, 0.12, { filter: 'lowpass', ff: 2200 });
+      if (R() < 0.5) noise(t, dur, d, 0.12, { type: 'bandpass', freq: 3000 + R() * 3000, Q: 4 });
+      t += dur + R() * 0.05;
+    }
+  };
+  A.step = (pos, gain = 0.4, heavy = 0) => {
+    if (!ctx) return; const t = ctx.currentTime, d = spot(pos, 0.25 + heavy * 0.2, gain);
+    noise(t, 0.09, d, 0.4, { type: 'lowpass', freq: 380 + heavy * 120 });
+    tone('sine', 70 + R() * 15, t, 0.12, d, 0.35 + heavy * 0.5, { to: 35 });
+    if (heavy) noise(t + 0.03, 0.02, d, 0.15, { type: 'highpass', freq: 4500 });
+  };
+  A.swing = (pos) => { if (!ctx) return; const t = ctx.currentTime; noise(t, 0.25, spot(pos, 0.1, 1.4), 0.4, { type: 'bandpass', freq: 600, to: 2200, Q: 1.2, attack: 0.08 }); };
+  A.flashClick = () => { if (!ctx) return; const t = ctx.currentTime; noise(t, 0.012, master, 0.12, { type: 'highpass', freq: 3000 }); tone('square', 1800, t, 0.015, master, 0.02); };
+  A.keyGet = () => {
+    if (!ctx) return; const t = ctx.currentTime;
+    for (let i = 0; i < 5; i++) tone('triangle', 2400 + R() * 1600, t + i * 0.04, 0.12, master, 0.05);
+    tone('sine', 880, t + 0.05, 0.2, master, 0.08); tone('sine', 1318.5, t + 0.15, 0.3, master, 0.07);
+  };
+  A.unlock = (pos) => {
+    if (!ctx) return; const t = ctx.currentTime, d = spot(pos, 0.3, 1.5);
+    for (let i = 0; i < 3; i++) noise(t + i * 0.05, 0.02, d, 0.5, { type: 'bandpass', freq: 3500, Q: 3 });
+    noise(t + 0.2, 0.08, d, 0.7, { type: 'bandpass', freq: 900, Q: 1.5 });
+    tone('sine', 140, t + 0.2, 0.2, d, 0.5, { to: 60 });
+  };
+  A.nope = () => { if (!ctx) return; const t = ctx.currentTime; tone('square', 180, t, 0.12, master, 0.06, { filter: 'lowpass', ff: 900 }); tone('square', 140, t + 0.12, 0.2, master, 0.06, { filter: 'lowpass', ff: 900 }); };
+  A.doorCreak = (pos) => {
+    if (!ctx) return; const t = ctx.currentTime, d = spot(pos, 0.4, 1.2);
+    const o = tone('sawtooth', 160, t, 1.0, d, 0.08, { to: 240, filter: 'bandpass', ff: 900, Q: 6, attack: 0.1 });
+    const l = ctx.createOscillator(); l.frequency.value = 17; const lg = gainNode(25); l.connect(lg); lg.connect(o.osc.frequency); l.start(t); l.stop(t + 1.1);
+  };
+  A.boards = (pos) => {
+    if (!ctx) return; const d = spot(pos, 0.3, 1.6); let t = ctx.currentTime;
+    for (let i = 0; i < 3; i++) {
+      noise(t, 0.12, d, 0.6, { type: 'bandpass', freq: 500 + R() * 600, Q: 1.2 });
+      tone('sine', 110, t + 0.2, 0.25, d, 0.5, { to: 50 });
+      noise(t + 0.2, 0.15, d, 0.4, { type: 'lowpass', freq: 900 });
+      t += 0.35;
+    }
+  };
+  A.curtain = (pos) => { if (!ctx) return; const t = ctx.currentTime; noise(t, 0.9, spot(pos, 0.2, 1.4), 0.3, { type: 'bandpass', freq: 1400, to: 500, Q: 0.7, attack: 0.15 }); };
+  A.wirePlace = (pos) => { if (!ctx) return; const t = ctx.currentTime, d = spot(pos, 0.1, 1); tone('triangle', 220, t, 0.5, d, 0.2, { to: 330 }); noise(t, 0.05, d, 0.2, { type: 'highpass', freq: 2000 }); };
+  A.lightsOut = () => {
+    if (!ctx) return; const t = ctx.currentTime;
+    tone('sine', 100, t, 0.5, master, 0.4, { to: 40 });
+    noise(t, 0.08, master, 0.4, { type: 'bandpass', freq: 1200, Q: 1 });
+    tone('sawtooth', 50, t, 1.4, master, 0.05, { to: 20, filter: 'lowpass', ff: 400 });
+  };
+  A.flicker = () => { if (!ctx) return; const t = ctx.currentTime; noise(t, 0.04, master, 0.1, { type: 'bandpass', freq: 2500, Q: 2 }); tone('square', 100, t, 0.05, master, 0.03); };
+  A.cdTick = (last) => { if (!ctx) return; const t = ctx.currentTime; tone('sine', last ? 330 : 660, t, last ? 0.5 : 0.12, master, 0.07); };
+  A.escape = () => {
+    if (!ctx) return; const t = ctx.currentTime;
+    noise(t, 2.5, master, 0.15, { type: 'bandpass', freq: 600, Q: 0.6, attack: 0.4 });
+    [261.6, 329.6, 392, 523.3].forEach((f, i) => tone('triangle', f, t + 0.3 + i * 0.12, 2.2, master, 0.08, { attack: 0.05 }));
+  };
+
   /* ---------------- per-frame ---------------- */
   A.update = (dt) => {
     if (!ctx || ctx.state !== 'running') return;

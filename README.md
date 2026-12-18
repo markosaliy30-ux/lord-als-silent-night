@@ -68,6 +68,49 @@ Everyone sits side by side on the velvet sofa wearing their own outfit, holding 
 
 It's peer to peer over WebRTC using [PeerJS](https://peerjs.com/) (loaded from unpkg only when you open the lobby). There is no game server: the host's browser runs the world and sends small updates about 15 times a second, and each player's own movement stays local and smooth. PeerJS's free public broker only introduces the browsers to each other. Some school or work networks block WebRTC; if so, the lobby says it couldn't connect and single player still works.
 
+## Clone Wars: School Escape (Piggy-style hunt)
+
+A second, separate game: an asymmetrical hunt in a pitch-dark school. **1 Killer vs up to 3 Survivors.**
+
+- **Solo:** main menu → **Clone Wars**. You are a Survivor against an AI Killer.
+- **With friends:** **Multiplayer → Host Game**, set **Mode** to **Clone Wars**, then pick the Killer: a random player, a named player, or the **AI Bot** (then everyone survives together). Each player picks a Survivor skin (**The Janitor** or their own **Lord Al**) and a Killer skin (**The Clone**, **Krampus Mouse** or the **Skinwalker Tree**) in the lobby.
+
+**How a round goes**
+
+1. **Intro cutscene:** the Survivors stand together in the Main Hall. One of them pulls out a phone: *"⚠️ EMERGENCY ALERT: IT'S IN THE SCHOOL. GET THE KEYS AND ESCAPE THROUGH THE EXIT."* The lights flicker and die. The host can skip it with **Space**.
+2. **Preparation (15 s):** the Survivors scatter, switch on their torches, grab items and set trip wires. The Killer waits outside with a countdown.
+3. **The hunt:** *[THE CLONE HAS ARRIVED...]*. The round lasts **5 minutes**.
+
+**Escaping:** the **Yellow Key** opens a locked room (the Medical Room, Science 3 or Woodwork 2) that holds the **Blue Keycard**. A **Crowbar** prises the boards off the **Office**, the Blue Keycard unlocks it, and the **Master EXIT Key** inside opens the **EXIT**. Items are placed at random each round. You can carry 2. When anyone gets out, every Survivor wins.
+
+**Getting caught:** the Killer lunges and bites your head off. Your headless body stays where you fell for your friends to find. You then spectate the others. If everyone is caught or time runs out, the Killer gets a victory laugh in the Main Hall.
+
+| Key | Survivor | Killer |
+| --- | --- | --- |
+| **WASD** / mouse | move / look | move / look |
+| **Shift** | sprint (about 8.5 s of stamina) | sprint (faster, about 5.5 s of stamina) |
+| **F** / **L** | torch on/off | — |
+| **E** | pick up, unlock, open or close the Dance Room curtains | curtains |
+| **Q** / right-click | **Zebra Trip Wire** (30 s cooldown). When the Killer hits it, the wire snaps, the Killer is stunned for 5 s and a zebra bray rings across the whole map | **Scream** (30 s cooldown): *everyone* glows red through walls for 2 s |
+| **Click** | — | grab |
+| **Space** | host: skip intro; spectating: next player | — |
+
+**The map** follows the hand-drawn floor plan. A central spine corridor runs north to south:
+
+- **Sixth Form wing** (north-west): seating area and 3 classrooms.
+- **Science wing** (north-east): 6 labs with hexagonal tables.
+- **Maths wing** (west): duo desks, whiteboards and projectors.
+- **Woodwork wing** (east): Computer Room and 4 workshops.
+- **Medical Room** and **Office** with the EXIT (south-west).
+- **Food Court**, **Main Hall** and **Dance Room** (south-east). The Main Hall and Dance Room are joined by a 12 m curtained opening.
+- **2 Drama rooms** at the far south.
+
+Every room can be entered. Floors are dark grey carpet, wooden boards (Main Hall and Dance Room) or quilted black padding (Food Court). The white walls carry *Determination*, *Respect*, *Equality* and *Aspiration* posters.
+
+**School graphics: High / Balanced** is in the Clone Wars lobby, in Settings and on the pause menu. Balanced lowers the render scale and the fog distance, and draws friends' torches as cheap beam cones instead of real lights.
+
+The characters are built from shapes and painted canvas textures. No photos are used.
+
 ## Customize Lord Al
 
 Choose a **name** (up to 16 characters), **robe colour**, **crown or hat** (Classic, Tall Gold, Frosted Silver, Santa-Crown, Crooked Plague Mask + Crown, Tiny Top Hat), **trim**, and **signet ring or accessory**, or start from one of 4 presets. A live 3D preview turns as you edit. Your look is saved in the browser and shows up on the sofa, on your first-person sleeves, on your character inside the TV, on name tags, and on your gravestone.
@@ -139,6 +182,9 @@ js/hospital.js    the solo Black Plague cutscene
 js/cutscenes.js   the multiplayer graveyard ending and the turned-into-trees ending
 js/net.js         PeerJS rooms: host / join, roster, heartbeat, clean disconnects
 js/customizer.js  the Customize Lord Al panel with its live 3D preview
+js/school-map.js  Clone Wars: the school (floor plan, textures, instanced furniture, doors, collision, A* nav grid)
+js/school-chars.js Clone Wars: the Clone, the Janitor and the other skins, animations, phone, headless corpses, view-models
+js/school.js      Clone Wars: rounds, roles, items, abilities, AI killer, cutscenes, HUD, host-authoritative sync
 js/main.js        state machine, input, cameras, UI, multiplayer glue, render loop
 ```
 

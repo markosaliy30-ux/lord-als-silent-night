@@ -5,6 +5,7 @@
            playing → jumpscare → blackout → hospital (solo) | graveyard (MP) → lose
            playing → skinwalker → treeloss → lose
            playing → tvdefeat → lose      playing → winning → win
+           school (Clone Wars: School Escape — js/school.js runs the round) → win | lose
    Console power: on | booting | off   (F toggles; SHARED in multiplayer)
    View: 'tv' (playing the game) | 'away' (looking at the console & door)
    Multiplayer is host-authoritative: the host runs the market director,
@@ -15,7 +16,7 @@
   'use strict';
   const U = LA.U, A = LA.Audio, Net = LA.Net, Look = LA.Look;
   const $ = (id) => document.getElementById(id);
-  let renderer, canvas, room, market, hands, mouse, hospital, skin, grave, treeLoss;
+  let renderer, canvas, room, market, hands, mouse, hospital, skin, grave, treeLoss, school;
 
   const V3 = () => new THREE.Vector3();
   const G = {
@@ -29,7 +30,7 @@
     mpPaused: false, pressPending: null, falseAlarms: 0, offQuiet: 0, skinWarn: 0, outro: null, lastCause: '',
   };
   // multiplayer session (Net holds the connection; this is the game-side view)
-  const MP = { inGame: false, snapT: 0, poseT: 0 };
+  const MP = { inGame: false, snapT: 0, poseT: 0, mode: 'classic', killer: 'random' };
   const isMP = () => Net.on;
   const isHost = () => Net.role === 'host';
   const isClient = () => Net.role === 'client';
@@ -62,6 +63,7 @@
     hospital = new LA.Hospital(); hospital.build();
     grave = new LA.Cutscenes.Graveyard();
     treeLoss = new LA.Cutscenes.TreeLoss();
+    school = new LA.School();             // Clone Wars: built lazily, the first time it's needed
     applyLook(Look.current, false);
     progress(0.7, 'Compiling shaders…'); await tick();
 
@@ -95,7 +97,7 @@
     const qs = new URLSearchParams(location.search).get('room');
     if (qs) { $('joinCode').value = qs.toUpperCase().slice(0, 4); openLobby(); }
     // debug / testing hooks
-    LA.debug = { G, MP, room, market, mouse, hands, hospital, skin, grave, treeLoss, Net, startGame, lose, winGame, togglePower, setQuality, renderer,
+    LA.debug = { G, MP, room, market, mouse, hands, hospital, skin, grave, treeLoss, Net, startGame, lose, winGame, togglePower, setQuality, renderer, school, startCloneSolo, mpStart,
       skipMouse: (s) => { mouse.timer = s; },
       give: (n) => { for (let i = 0; i < n; i++) { const g = market.ginger.find((x) => x.active); if (g) { g.x = market.player.x; g.z = market.player.z; market.update(0.016, Object.assign({}, ZERO, { interact: true }), true); } } },
       triggerSkin, setFalseAlarms: (n) => { G.falseAlarms = n; room.frostLevel = Math.min(1, n / 3); },
@@ -118,12 +120,13 @@
   }
 
   /* ======================= UI ======================= */
-  const SCREENS = ['menu', 'tutorial', 'settings', 'pause', 'lose', 'win', 'lobby', 'custom'];
+  const SCREENS = ['menu', 'tutorial', 'settings', 'pause', 'lose', 'win', 'lobby', 'custom', 'cwsolo'];
   let curScreen = null;
   function showScreen(id) {
     curScreen = id;
     SCREENS.forEach((s) => $(s).classList.toggle('show', s === id));
     if (id === 'lobby') renderLobby();
+    if (id === 'lobby' || id === 'cwsolo') { syncSkinChips(); prebuildSchool(); }
   }
   function hideScreens() { curScreen = null; SCREENS.forEach((s) => $(s).classList.remove('show')); }
   const homeScreen = () => (isMP() ? 'lobby' : 'menu');
@@ -137,7 +140,10 @@
       if (act === 'escape' || act === 'endless') {
         if (isMP()) { if (isHost()) mpStart(act); }
         else { resetWorld(); startGame(act); }
-      } else if (act === 'tutorial') { G.panelReturn = curScreen === 'pause' ? 'pause' : curScreen || 'menu'; showScreen('tutorial'); }
+      } else if (act === 'clone') {
+        if (isMP()) { if (isHost()) mpStart('clone'); }
+        else startCloneSolo();
+      } else if (act === 'cwsolo') showScreen('cwsolo'); else if (act === 'tutorial') { G.panelReturn = curScreen === 'pause' ? 'pause' : curScreen || 'menu'; showScreen('tutorial'); }
       else if (act === 'settings') { G.panelReturn = curScreen === 'pause' ? 'pause' : curScreen || 'menu'; syncSettings(); showScreen('settings'); }
       else if (act === 'custom') { G.panelReturn = curScreen || 'menu'; showScreen('custom'); LA.Customizer.show(); }
       else if (act === 'back') showScreen(G.panelReturn || homeScreen());
@@ -148,6 +154,7 @@
         else resetToMenu();
       } else if (act === 'retry') {
         if (isMP()) { if (isHost()) mpStart(G.mode); }
+        else if (G.mode === 'clone') startCloneSolo();
         else { resetWorld(); startGame(G.mode); }
       } else if (act === 'multi') openLobby();
       else if (act === 'host') hostRoom();
@@ -161,6 +168,24 @@
       U.settings.qualityChosen = true; // the player's choice beats auto-tuning
       setQuality(b.dataset.q);
     }));
+    // Clone Wars: lobby mode selector, killer pick, skins, school graphics
+    document.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', (e) => {
+      e.stopPropagation(); b.blur();
+      if (!isHost()) return;
+      MP.mode = b.dataset.mode === 'clone' ? 'clone' : 'classic';
+      pushLobbyCfg(); renderLobby();
+    }));
+    $('killerPick').addEventListener('change', (e) => {
+      if (!isHost()) return;
+      const v = e.target.value; MP.killer = v === 'random' || v === 'ai' ? v : Number(v);
+      pushLobbyCfg(); renderLobby();
+    });
+    $('killerPick').addEventListener('keydown', (e) => e.stopPropagation());
+    document.querySelectorAll('[data-sg]').forEach((b) => b.addEventListener('click', (e) => {
+      e.stopPropagation(); b.blur();
+      school.setGfx(b.dataset.sg); syncSettings();
+    }));
+    buildSkinChips();
     $('setVol').addEventListener('input', (e) => { U.settings.volume = e.target.value / 100; A.setVolume(U.settings.volume); U.saveSettings(); });
     $('setSens').addEventListener('input', (e) => { U.settings.sensitivity = e.target.value / 100; U.saveSettings(); });
     $('setSubs').addEventListener('change', (e) => { setSubtitles(e.target.checked, false); });
@@ -228,6 +253,38 @@
     $('setSens').value = Math.round(s.sensitivity * 100);
     $('setSubs').checked = s.subtitles; $('setTTS').checked = s.treeTTS; $('setFps').checked = s.showFps;
     document.querySelectorAll('[data-q]').forEach((b) => b.classList.toggle('on', b.dataset.q === s.quality));
+    document.querySelectorAll('[data-sg]').forEach((b) => b.classList.toggle('on', b.dataset.sg === (s.schoolGfx === 'balanced' ? 'balanced' : 'high')));
+  }
+
+  /* ---------- Clone Wars skins (stored on the look, so they sync through the roster) ---------- */
+  function buildSkinChips() {
+    document.querySelectorAll('[data-skin]').forEach((box) => {
+      const key = box.dataset.skin, list = key === 'surv' ? Look.SURVS : Look.KILLS;
+      box.innerHTML = '';
+      for (const o of list) {
+        const b = document.createElement('button'); b.className = 'chip'; b.type = 'button'; b.dataset.id = o.id; b.textContent = o.name;
+        b.addEventListener('click', (e) => {
+          e.stopPropagation(); b.blur();
+          const look = Object.assign({}, Look.current, { [key]: o.id });
+          Look.current = Look.sanitize(look); Look.save(Look.current);
+          applyLook(Look.current, true); syncSkinChips();
+        });
+        box.appendChild(b);
+      }
+    });
+    syncSkinChips();
+  }
+  function syncSkinChips() {
+    document.querySelectorAll('[data-skin]').forEach((box) => {
+      const cur = Look.current[box.dataset.skin];
+      for (const b of box.children) b.classList.toggle('on', b.dataset.id === cur);
+    });
+  }
+  /** Build the school in an idle moment once someone shows interest, so Start is instant. */
+  function prebuildSchool() {
+    if (school.built || G.prebuildQueued) return;
+    G.prebuildQueued = true;
+    setTimeout(() => { try { if (!school.built) school.build(renderer); } catch (e) { console.error(e); } }, 400);
   }
 
   function setQuality(qn) {
@@ -293,7 +350,14 @@
     clearTimeout(capTimer); capTimer = setTimeout(() => el.classList.remove('show'), kind === 'title' ? 2400 : 3000);
   }
   function fade(to, secs) {
-    const el = $('fade'); el.style.transition = secs > 0 ? `opacity ${secs}s ease` : 'none'; el.style.opacity = to;
+    const el = $('fade'); void el.offsetWidth; // flush a previous instant change so this one animates
+    el.style.transition = secs > 0 ? `opacity ${secs}s ease` : 'none'; el.style.opacity = to;
+  }
+  /** Screen flash (Clone Wars): hold = stays at that level until changed. */
+  function setFlash(v, color, hold) {
+    $('flash').style.background = color || '';
+    $('flash').style.mixBlendMode = color === '#fff' ? 'normal' : '';
+    if (hold) G.flashHold = v; else G.flash = Math.max(G.flash, v);
   }
   function clearText() {
     ['hint', 'caption', 'strip', 'alert'].forEach((id) => $(id).classList.remove('show'));
@@ -372,7 +436,25 @@
     $('playerCount').textContent = Net.players.length + ' / 4';
     $('hostCtl').style.display = isHost() ? '' : 'none';
     $('waitHost').style.display = isClient() ? '' : 'none';
+    // mode selector (host picks; clients see the choice)
+    const clone = MP.mode === 'clone';
+    document.querySelectorAll('[data-mode]').forEach((b) => { b.classList.toggle('on', b.dataset.mode === MP.mode); b.disabled = !isHost(); });
+    $('cwLobby').style.display = clone ? '' : 'none';
+    $('classicStart').style.display = clone ? 'none' : '';
+    $('cloneStart').style.display = clone ? '' : 'none';
+    $('lobby').classList.toggle('clone', clone);
+    const sel = $('killerPick'); sel.disabled = !isHost();
+    const opts = [['random', 'Random player'], ...Net.players.map((p) => [String(p.slot), p.look.name]), ['ai', 'AI Bot (everyone survives together)']];
+    const want = String(MP.killer);
+    if (sel.options.length !== opts.length || [...sel.options].some((o, i) => o.value !== opts[i][0] || o.textContent !== opts[i][1])) {
+      sel.innerHTML = '';
+      for (const [v, t] of opts) { const o = document.createElement('option'); o.value = v; o.textContent = t; sel.appendChild(o); }
+    }
+    sel.value = opts.some((o) => o[0] === want) ? want : 'random';
+    $('waitHost').textContent = clone ? 'Waiting for the host to start Clone Wars…' : 'Waiting for the host to start the game…';
   }
+  /** Host → clients: which mode / killer is selected in the lobby. */
+  function pushLobbyCfg() { if (isHost()) Net.broadcast({ t: 'cfg', mode: MP.mode, kp: MP.killer }); }
   function copyCode() {
     const code = Net.code; if (!code) return;
     const done = () => { $('copyBtn').textContent = 'Copied!'; setTimeout(() => { $('copyBtn').textContent = 'Copy'; }, 1500); };
@@ -389,8 +471,13 @@
 
   /* ======================= MULTIPLAYER: NETWORK ======================= */
   function setupNet() {
-    LA.on('net:roster', (list) => { if (isMP()) syncRoster(list); });
-    LA.on('net:left', (e) => { if (isMP()) alertMsg(e.name + ' left the room'); });
+    LA.on('net:roster', (list) => { if (isMP()) { syncRoster(list); pushLobbyCfg(); } });
+    LA.on('net:left', (e) => {
+      if (!isMP()) return;
+      alertMsg(e.name + ' left the room');
+      if (school.active) school.playerLeft(e.slot);
+      if (isHost() && school.active) Net.broadcast({ t: 'cw', k: 'left', s: e.slot });
+    });
     LA.on('net:closed', (e) => {
       const wasPlaying = G.state !== 'menu';
       endSession();
@@ -405,6 +492,15 @@
   /** Host: kick off a round for everyone. */
   function mpStart(mode) {
     if (!isHost()) return;
+    if (mode === 'clone') {
+      if (!school.built) school.build(renderer);
+      const cfg = LA.School.makeConfig(school.map, Net.players, MP.killer, Look.current.kill);
+      Net.locked = true;
+      Net.broadcast({ t: 'start', mode: 'clone', cfg });
+      if (LA.Customizer.open) LA.Customizer.close();
+      startSchool(cfg, true);
+      return;
+    }
     Net.locked = true;
     Net.broadcast({ t: 'start', mode });
     beginMpRound(mode, true);
@@ -467,13 +563,22 @@
         }
         break;
       case 'power': hostTogglePower(slot); break;
+      case 'cw': if (G.state === 'school' || G.state === 'paused') school.hostReq(slot, m); break;
     }
   }
 
   /** Client ← host. */
   function clientMsg(m) {
     switch (m.t) {
-      case 'start': if (m.mode === 'escape' || m.mode === 'endless') beginMpRound(m.mode, false); break;
+      case 'start':
+        if (m.mode === 'escape' || m.mode === 'endless') beginMpRound(m.mode, false);
+        else if (m.mode === 'clone') { const cfg = LA.School.sanitize(m.cfg); if (cfg) { if (LA.Customizer.open) LA.Customizer.close(); startSchool(cfg, false); } }
+        break;
+      case 'cfg': MP.mode = m.mode === 'clone' ? 'clone' : 'classic'; MP.killer = m.kp === 'ai' || typeof m.kp === 'number' ? m.kp : 'random'; renderLobby(); break;
+      case 'cw':
+        if (m.k === 'left') { if (school.active) school.playerLeft(m.s | 0); break; }
+        if (school.active) school.clientMsg(m);
+        break;
       case 'lobby': if (G.state !== 'menu' || curScreen !== 'lobby') { resetToMenu(); } break;
       case 's': applySnapshot(m); break;
       case 'ev': clientEvent(m); break;
@@ -564,10 +669,15 @@
     window.addEventListener('keydown', (e) => {
       A.init();
       if (G.state === 'menu' || G.state === 'lose' || G.state === 'win') { if (A.ready && G.state === 'menu') A.setTvPower(true); return; }
-      if (block.has(e.code) && (G.state === 'playing' || G.state === 'intro')) e.preventDefault();
+      if (block.has(e.code) && (G.state === 'playing' || G.state === 'intro' || G.state === 'school')) e.preventDefault();
       if (e.repeat) { G.keys.add(e.code); return; }
       G.keys.add(e.code);
       if (e.code === 'KeyC' && G.state !== 'paused') { setSubtitles(!U.settings.subtitles, true); return; }
+      if (G.state === 'school' && !G.mpPaused) {
+        if (e.code === 'KeyP' || (e.code === 'Escape' && !G.locked)) pause();
+        else school.keyDown(e.code);
+        return;
+      }
       if (G.state !== 'playing' || G.mpPaused) { if (e.code === 'Escape' && (G.state === 'paused' || G.mpPaused) && !G.locked) resume(); return; }
       switch (e.code) {
         case 'KeyE': case 'Space': G.interactPressed = true; if (G.view === 'tv' && G.power === 'on') hands.press('A'); break;
@@ -579,13 +689,20 @@
       }
     });
     window.addEventListener('keyup', (e) => G.keys.delete(e.code));
-    window.addEventListener('blur', () => { G.keys.clear(); G.fireHeld = false; G.rightHeld = false; if (G.state === 'playing') pause(); });
-    document.addEventListener('visibilitychange', () => { if (document.hidden && G.state === 'playing') pause(); });
+    const live = () => G.state === 'playing' || G.state === 'school';
+    window.addEventListener('blur', () => { G.keys.clear(); G.fireHeld = false; G.rightHeld = false; if (live()) pause(); });
+    document.addEventListener('visibilitychange', () => { if (document.hidden && live()) pause(); });
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
-    window.addEventListener('contextmenu', (e) => { if (G.state === 'playing') e.preventDefault(); });
+    window.addEventListener('contextmenu', (e) => { if (live()) e.preventDefault(); });
     canvas.addEventListener('mousedown', (e) => {
       A.init();
       if (G.state === 'menu') { if (A.ready) A.setTvPower(true); return; }
+      if (G.state === 'school') {
+        if (G.mpPaused) return;
+        if (!G.locked && !G.lockUnavailable) { lockPointer(); return; }
+        school.mouseDown(e.button);
+        return;
+      }
       if (G.state !== 'playing' || G.mpPaused) return;
       if (!G.locked && !G.lockUnavailable) lockPointer();
       if (e.button === 0) G.fireHeld = true;
@@ -593,7 +710,7 @@
     });
     window.addEventListener('mouseup', (e) => { if (e.button === 0) G.fireHeld = false; if (e.button === 2) G.rightHeld = false; });
     window.addEventListener('mousemove', (e) => {
-      if (G.state !== 'playing' || G.mpPaused) return;
+      if (!live() || G.mpPaused) return;
       if (!G.locked && !G.lockUnavailable) return;
       const mx = e.movementX || 0, my = e.movementY || 0;
       // Chrome sometimes reports one huge bogus delta right after pointer lock engages
@@ -605,7 +722,7 @@
     document.addEventListener('pointerlockchange', () => {
       G.locked = document.pointerLockElement === canvas;
       if (G.locked) { G.lockedAt = performance.now(); G.lockFails = 0; G.awaitingLock = false; $('clickToPlay').classList.remove('show'); }
-      else if (G.state === 'playing') pause();
+      else if (live()) pause();
     });
     document.addEventListener('pointerlockerror', onLockFail);
   }
@@ -622,7 +739,7 @@
     if (G.lockFails >= 3) {
       // pointer lock refused by this browser/frame: fall back to plain mouse movement
       G.lockUnavailable = true; G.awaitingLock = false; $('clickToPlay').classList.remove('show');
-    } else if (G.state === 'playing') { G.awaitingLock = true; $('clickToPlay').classList.add('show'); }
+    } else if (G.state === 'playing' || G.state === 'school') { G.awaitingLock = true; $('clickToPlay').classList.add('show'); }
   }
   function releasePointer() {
     if (document.pointerLockElement) document.exitPointerLock();
@@ -632,6 +749,14 @@
   /* ======================= STATE CHANGES ======================= */
   function resetWorld() {
     fade(0, 0);
+    if (G.sceneMode === 'school') {
+      school.stop();
+      G.sceneMode = 'room';
+      document.body.classList.remove('school');
+      const q = U.q();
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, q.dpr)); renderer.setSize(innerWidth, innerHeight, false);
+    }
+    G.flashHold = 0; $('flash').style.background = ''; $('flash').style.mixBlendMode = '';
     Spit.clear(); clearText();
     A.stopHospital(); A.setCorridorBuzz(false);
     mouse.reset(999);
@@ -651,7 +776,7 @@
     resetWorld();
     releasePointer();
     document.body.classList.remove('playing');
-    G.state = 'menu';
+    G.state = 'menu'; G.pausedFrom = null;
     G.power = 'on'; market.bootT = -1;
     MP.inGame = false;
     if (isMP()) { Net.locked = false; } else configureSession();
@@ -687,6 +812,65 @@
     else if (!G.locked && !G.lockUnavailable) { G.awaitingLock = true; $('clickToPlay').classList.add('show'); }
   }
 
+  /* ======================= CLONE WARS: SCHOOL ESCAPE ======================= */
+  /** Solo: you (a Survivor) vs the AI killer. Must run inside the click (pointer lock). */
+  function startCloneSolo() {
+    A.init();
+    lockPointer();
+    if (!school.built) school.build(renderer);
+    const cfg = LA.School.makeConfig(school.map, [{ slot: 0, look: Look.current }], 'ai', Look.current.kill);
+    startSchool(cfg, true);
+  }
+  function startSchool(cfg, gesture) {
+    A.init();
+    resetWorld();
+    if (!school.built) school.build(renderer);
+    G.mode = 'clone'; G.sceneMode = 'school'; G.state = 'school'; G.pausedFrom = null;
+    G.mpPaused = false; G.keys.clear(); G.fireHeld = false; G.rightHeld = false;
+    MP.inGame = isMP();
+    hideScreens(); clearText();
+    const names = {};
+    for (const p of isMP() ? Net.players : [{ slot: 0, look: Look.current }]) names[p.slot] = p.look;
+    school.start(cfg, {
+      me: isMP() ? Net.slot : 0, net: Net.role || null, names,
+      send: (m) => Net.send(m), broadcast: (m) => Net.broadcast(m),
+      onEnd: schoolEnd, sub: subtitle, hint, alert: alertMsg, fade, flash: setFlash,
+    });
+    document.body.classList.add('playing', 'school');
+    if (gesture) lockPointer();
+    else if (!G.locked && !G.lockUnavailable) { G.awaitingLock = true; $('clickToPlay').classList.add('show'); }
+  }
+  /** The round is over: win / lose screen from this player's point of view. */
+  function schoolEnd(res) {
+    const killerWon = res.winner === 'k';
+    const iWon = res.localRole === 'killer' ? killerWon : !killerWon;
+    G.state = iWon ? 'win' : 'lose'; G.outro = null; G.flashHold = 0;
+    releasePointer();
+    document.body.classList.remove('playing');
+    if (isHost()) Net.locked = false;
+    clearText();
+    const roster = res.survivors.map((p) => p.name + (p.state === 'escaped' ? ' — escaped' : p.state === 'caught' ? ' — caught (head bitten off)' : ' — trapped inside')).join('  ·  ');
+    const stats = 'Killer: ' + res.killer + '  ·  Round time ' + U.fmtTime(res.time);
+    if (iWon) {
+      $('winTitle').textContent = killerWon ? 'NOBODY ESCAPED' : 'YOU ESCAPED';
+      $('winCause').textContent = killerWon
+        ? 'You hunted down every Survivor. The school is yours.'
+        : (res.escaper ? res.escaper + ' unlocked the EXIT and led the escape!' : 'The Survivors escaped the school!');
+      $('winStats').textContent = roster + '\n' + stats;
+      endButtons('win'); $('winEndless').style.display = 'none';
+      showScreen('win');
+    } else {
+      $('loseTitle').textContent = killerWon ? 'NOBODY ESCAPED' : 'THEY ESCAPED';
+      $('cause').textContent = killerWon
+        ? (res.localRole === 'surv' ? 'The Killer caught everyone — or the clock ran out.' : 'Nobody escaped.')
+        : (res.escaper ? res.escaper + ' slipped out through the EXIT. The hunt failed.' : 'The Survivors got away.');
+      $('loseNote').textContent = roster;
+      $('loseStats').textContent = stats;
+      endButtons('lose');
+      showScreen('lose');
+    }
+  }
+
   function beginPlay() {
     G.state = 'playing';
     cam.pos.copy(POSE.tv.pos); cam.yaw = POSE.tv.yaw; cam.pitch = POSE.tv.pitch; cam.fov = POSE.tv.fov;
@@ -702,14 +886,20 @@
   }
 
   function pause() {
-    if (G.state !== 'playing' || G.mpPaused) return;
+    if ((G.state !== 'playing' && G.state !== 'school') || G.mpPaused) return;
     G.keys.clear(); G.fireHeld = false; G.rightHeld = false;
     document.body.classList.remove('playing');
-    $('pauseNote').textContent = isMP() ? 'The game keeps running — your friends (and the mouse) don\'t pause!' : 'The mouse is also paused. Probably.';
+    const cw = G.state === 'school';
+    $('pauseNote').textContent = isMP() ? (cw ? 'The hunt keeps going — nobody else is paused!' : 'The game keeps running — your friends (and the mouse) don\'t pause!') : cw ? 'The Clone is also paused. Probably.' : 'The mouse is also paused. Probably.';
+    $('pauseGfx').style.display = cw ? '' : 'none';
     $('quitBtn').textContent = isMP() ? 'Leave Room' : 'Quit to Main Menu';
-    if (isMP()) { G.mpPaused = true; showScreen('pause'); return; }
+    // free the cursor so the pause menu can be clicked (P doesn't release pointer lock by itself)
+    const unlock = () => { if (document.pointerLockElement) document.exitPointerLock(); };
+    if (isMP()) { G.mpPaused = true; showScreen('pause'); unlock(); return; }
+    G.pausedFrom = G.state;
     G.state = 'paused';
     showScreen('pause');
+    unlock();
     A.suspend();
   }
   function resume() {
@@ -718,7 +908,7 @@
     }
     if (G.state !== 'paused') return;
     hideScreens();
-    G.state = 'playing';
+    G.state = G.pausedFrom === 'school' ? 'school' : 'playing';
     document.body.classList.add('playing');
     A.resume();
     last = performance.now();
@@ -1005,6 +1195,7 @@
 
   /* ======================= UPDATE ======================= */
   const ZERO = { mx: 0, mz: 0, dx: 0, dy: 0, fire: false, interact: false, reload: false, sprint: false };
+  const EMPTY_KEYS = new Set();
   function gameInput() {
     const k = G.keys;
     const playable = G.state === 'playing' && G.power === 'on' && G.view === 'tv' && !hands.busy && !G.awaitingLock && !G.mpPaused;
@@ -1022,6 +1213,15 @@
     LA.Customizer.update(dt);
     const st = G.state;
     if (st === 'paused' || st === 'loading' || G.freeze) { G.dx = G.dy = 0; return; } // freeze: test hook
+    if (G.sceneMode === 'school') {
+      // Clone Wars runs its own world; main only feeds input and screen effects
+      const live = st === 'school' && !G.mpPaused && !G.awaitingLock;
+      if (school.active) school.update(dt, { keys: live ? G.keys : EMPTY_KEYS, dx: live ? G.dx : 0, dy: live ? G.dy : 0 });
+      G.flash = Math.max(0, G.flash - dt * 1.6);
+      $('flash').style.opacity = Math.max(G.flash, G.flashHold || 0).toFixed(3);
+      G.dx = 0; G.dy = 0;
+      return;
+    }
     const mp = isMP() && MP.inGame;
 
     // ---- views
@@ -1170,6 +1370,7 @@
 
   /* ======================= RENDER ======================= */
   function render() {
+    if (G.sceneMode === 'school') { school.render(renderer); return; }
     if (G.state === 'hospital') { hospital.render(renderer); return; }
     if (G.state === 'graveyard') { grave.render(renderer); return; }
     if (G.state === 'treeloss') { treeLoss.render(renderer); return; }
@@ -1228,6 +1429,8 @@
     if (grave.camera) grave.resize(innerWidth / innerHeight);
     if (G.state === 'treeloss') treeLoss.resize(innerWidth / innerHeight);
     LA.Customizer.resize();
+    if (G.sceneMode === 'school') school.applyGfx();
+    school.resize();
     Spit.resize();
   }
 

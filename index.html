@@ -51,7 +51,8 @@
     <nav class="menu-btns">
       <button data-act="escape" class="primary">Start Game <small>Escape Mode</small></button>
       <button data-act="endless">Endless Mode <small>Waves of small talk</small></button>
-      <button data-act="multi">Multiplayer <small>Up to 4 Lord Als on the royal sofa</small></button>
+      <button data-act="cwsolo" class="cw-menu">Clone Wars <small>School Escape — a Piggy-style hunt</small></button>
+      <button data-act="multi">Multiplayer <small>Sofa co-op or Clone Wars with up to 4 friends</small></button>
       <button data-act="custom">Customize Lord Al <small>Playing as <span id="menuName">Lord Al</span></small></button>
       <button data-act="tutorial">How to Play</button>
       <button data-act="settings">Settings</button>
@@ -112,6 +113,26 @@
         <p class="warn">The telly hates being ignored. Leave it switched off for more than <b>~10 seconds</b> after the mouse has gone, or cut the power <b>more than 3 times when nothing is coming</b> (watch the frost and pine needles creeping over the screen), and something tall and twisted <b>climbs out of the TV</b>.</p>
       </section>
     </div>
+    <div class="cols cw-tut">
+      <section>
+        <h3>Clone Wars: School Escape</h3>
+        <p>A Piggy-style hunt in a pitch-dark school: <b>1 Killer vs up to 3 Survivors</b> (solo, you're a Survivor against an AI Killer). After the opening cutscene the Survivors get <b>15 seconds</b> to scatter before the Killer arrives. The round lasts <b>5 minutes</b>.</p>
+        <p><b>Escape:</b> the <b>Yellow Key</b> opens a locked room holding the <b>Blue Keycard</b>. A <b>Crowbar</b> pries the boards off the <b>Office</b>, the Blue Keycard unlocks it, and the <b>Master EXIT Key</b> inside opens the <b>EXIT</b>. When anyone gets out, every Survivor wins. You can carry 2 items.</p>
+        <p class="warn">Caught Survivors lose their heads (literally) and leave a body behind, then watch their friends. If everyone's caught or the clock runs out, the Killer wins.</p>
+      </section>
+      <section>
+        <h3>Clone Wars controls</h3>
+        <table class="keys">
+          <tr><td>WASD · Mouse</td><td>Move · look</td></tr>
+          <tr><td>Shift</td><td>Sprint (watch the stamina bar — the Killer is faster but tires sooner)</td></tr>
+          <tr><td>F / L</td><td>Torch on / off (Survivors)</td></tr>
+          <tr><td>E</td><td>Pick up · unlock · pull the Dance Room curtains</td></tr>
+          <tr><td>Q / Right-click</td><td><b>Survivor:</b> Zebra Trip Wire (stuns the Killer 5 s) · <b>Killer:</b> Scream (everyone glows red through walls for 2 s) — 30 s cooldown</td></tr>
+          <tr><td>Click</td><td><b>Killer:</b> grab a Survivor</td></tr>
+          <tr><td>Space</td><td>Host: skip the intro · when spectating: next player</td></tr>
+        </table>
+      </section>
+    </div>
     <button class="close" data-act="back">Back</button>
   </div>
 </div>
@@ -133,9 +154,21 @@
     <div id="lobbyRoom" style="display:none">
       <div class="code-row"><span>Room code</span><b id="roomCode">----</b><button id="copyBtn" data-act="copy" class="mini">Copy</button><span id="playerCount" class="count"></span></div>
       <ul id="roster"></ul>
+      <div class="mode-row" role="group" aria-label="Game mode">
+        <span>Mode</span>
+        <button data-mode="classic">Classic <small>Shared Sofa</small></button>
+        <button data-mode="clone">Clone Wars <small>School Escape</small></button>
+      </div>
+      <div id="cwLobby" class="cw-lobby" style="display:none">
+        <label class="opt-row">Killer <select id="killerPick" aria-label="Who is the killer"></select></label>
+        <div class="opt"><span>Your Survivor skin</span><div class="chips" data-skin="surv"></div></div>
+        <div class="opt"><span>Your Killer skin (if you're picked)</span><div class="chips" data-skin="kill"></div></div>
+        <div class="opt-row">School graphics <span class="quality inline"><button data-sg="high">High</button><button data-sg="balanced">Balanced</button></span></div>
+      </div>
       <div id="hostCtl" class="host-ctl">
-        <button data-act="escape" class="bigbtn primary">Start Escape</button>
-        <button data-act="endless" class="bigbtn">Start Endless</button>
+        <span id="classicStart"><button data-act="escape" class="bigbtn primary">Start Escape</button>
+        <button data-act="endless" class="bigbtn">Start Endless</button></span>
+        <span id="cloneStart" style="display:none"><button data-act="clone" class="bigbtn primary">Start Clone Wars <small>1 Killer vs the rest</small></button></span>
       </div>
       <p id="waitHost" class="small">Waiting for the host to start the game…</p>
     </div>
@@ -143,6 +176,24 @@
     <nav class="row-btns menu-btns">
       <button data-act="custom">Customize Lord Al</button>
       <button id="lobbyLeave" data-act="leave">Back</button>
+    </nav>
+  </div>
+</div>
+
+<!-- Clone Wars (solo vs the AI killer) -->
+<div id="cwsolo" class="screen side-wrap">
+  <div class="panel lobby cw-panel">
+    <p class="kicker">New mode</p>
+    <h2>Clone Wars <small>School Escape</small></h2>
+    <p>The school is dark. <b>It's in the building.</b> Find the keys, pry the boards off the Office and get out through the <b>EXIT</b> before the Killer catches you. A Piggy-style hunt: <b>1 Killer vs up to 3 Survivors</b>.</p>
+    <p class="small">Solo, you're a Survivor against an AI Killer. Play it with friends from <b>Multiplayer → Host Game</b>, where the host picks who the Killer is.</p>
+    <div class="opt"><span>Your Survivor skin</span><div class="chips" data-skin="surv"></div></div>
+    <div class="opt"><span>The Killer</span><div class="chips" data-skin="kill"></div></div>
+    <div class="opt-row">School graphics <span class="quality inline"><button data-sg="high">High</button><button data-sg="balanced">Balanced</button></span></div>
+    <nav class="menu-btns">
+      <button data-act="clone" class="primary">Start Clone Wars <small>Solo vs the AI Killer</small></button>
+      <button data-act="tutorial">How to Play</button>
+      <button data-act="back">Back</button>
     </nav>
   </div>
 </div>
@@ -182,10 +233,13 @@
     <div class="row">Graphics
       <span class="quality inline"><button data-q="low">Low</button><button data-q="medium">Medium</button><button data-q="high">High</button></span>
     </div>
+    <div class="row">Clone Wars school
+      <span class="quality inline"><button data-sg="high">High</button><button data-sg="balanced">Balanced</button></span>
+    </div>
     <label class="row check"><input id="setSubs" type="checkbox"> Subtitles for sound cues</label>
     <label class="row check"><input id="setTTS" type="checkbox"> Trees speak aloud (text-to-speech)</label>
     <label class="row check"><input id="setFps" type="checkbox"> Show FPS</label>
-    <p class="small">Low: no shadows, smaller TV image, 1× pixel ratio — built for Chromebooks. High: sharp shadows, 4× MSAA telly, up to 1.5× pixel ratio. Anti-aliasing changes apply after a reload.</p>
+    <p class="small">Low: no shadows, smaller TV image, 1× pixel ratio — built for Chromebooks. High: sharp shadows, 4× MSAA telly, up to 1.5× pixel ratio. Anti-aliasing changes apply after a reload. Clone Wars school — High: 1.5× pixel ratio, every torch is a real light; Balanced: 1× pixel ratio, shorter view distance, friends' torches drawn as cheap beams.</p>
     <button class="close" data-act="back">Back</button>
   </div>
 </div>
@@ -195,6 +249,9 @@
   <div class="panel">
     <h2>Paused</h2>
     <p id="pauseNote" class="small center">The mouse is also paused. Probably.</p>
+    <div id="pauseGfx" class="row center-row" style="display:none">School graphics
+      <span class="quality inline"><button data-sg="high">High</button><button data-sg="balanced">Balanced</button></span>
+    </div>
     <nav class="menu-btns center">
       <button data-act="resume" class="primary">Resume</button>
       <button data-act="settings">Settings</button>
@@ -221,7 +278,7 @@
 <!-- win -->
 <div id="win" class="screen end">
   <div class="end-inner">
-    <h1 class="big gold">YOU ESCAPED</h1>
+    <h1 id="winTitle" class="big gold">YOU ESCAPED</h1>
     <p id="winCause" class="cause">Lord Al has escaped the Christmas Market. The mouse remains at large.</p>
     <p id="winStats" class="stats"></p>
     <nav class="menu-btns center row-btns">
@@ -240,7 +297,7 @@
     'https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js',
     'https://unpkg.com/three@0.187.0/build/three.module.js',
   ];
-  const FILES = ['util', 'textures', 'avatar', 'audio', 'market', 'room', 'hands', 'mouse', 'skinwalker', 'hospital', 'cutscenes', 'net', 'customizer', 'main'];
+  const FILES = ['util', 'textures', 'avatar', 'audio', 'market', 'room', 'hands', 'mouse', 'skinwalker', 'hospital', 'cutscenes', 'net', 'customizer', 'school-map', 'school-chars', 'school', 'main'];
   const bar = document.getElementById('loadBar'), txt = document.getElementById('loadText');
   const fail = (msg) => {
     document.getElementById('loading').classList.remove('show');
@@ -259,7 +316,7 @@
     try {
       // plain <script> files: these work from file:// as well as GitHub Pages
       for (let i = 0; i < FILES.length; i++) {
-        txt.textContent = ['Polishing the crown…', 'Painting the wallpaper…', 'Tailoring the royal robes…', 'Tuning the carols…', 'Planting the market…', 'Plumping the velvet sofa…', 'Warming Lord Al\'s hands…', 'Something stirs in the corridor…', 'Something stirs inside the telly…', 'Summoning a physician…', 'Digging a few graves…', 'Inviting friends over…', 'Laying out the wardrobe…', 'Almost ready…'][i];
+        txt.textContent = ['Polishing the crown…', 'Painting the wallpaper…', 'Tailoring the royal robes…', 'Tuning the carols…', 'Planting the market…', 'Plumping the velvet sofa…', 'Warming Lord Al\'s hands…', 'Something stirs in the corridor…', 'Something stirs inside the telly…', 'Summoning a physician…', 'Digging a few graves…', 'Inviting friends over…', 'Laying out the wardrobe…', 'Drawing up the school floor plan…', 'Something is cloning itself…', 'Locking the school doors…', 'Almost ready…'][i];
         await new Promise((res, rej) => {
           const s = document.createElement('script');
           s.src = 'js/' + FILES[i] + '.js';

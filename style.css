@@ -238,3 +238,154 @@ button:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
 @media (prefers-reduced-motion: reduce) {
   .menu-btns button, .bar i, #fade { transition: none; }
 }
+
+/* =====================================================================
+   CLONE WARS: School Escape — lobby mode picker, solo panel, in-game HUD
+   ===================================================================== */
+.mode-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 0 12px; color: var(--gold-dim); font-size: 15px; }
+.mode-row > span { margin-right: 4px; }
+.mode-row button {
+  flex: 1 1 140px; background: rgba(255,255,255,0.04); border: 1px solid rgba(217,178,90,0.3); border-radius: 8px;
+  padding: 6px 12px; font-size: 17px; min-height: 44px; text-align: left; color: var(--ink);
+}
+.mode-row button small { display: block; font-size: 12px; color: var(--gold-dim); font-style: italic; }
+.mode-row button:hover { border-color: var(--gold); }
+.mode-row button.on { background: rgba(217,178,90,0.9); color: #1a0f08; border-color: var(--gold); }
+.mode-row button.on small { color: #3a2a10; }
+.mode-row button:disabled { cursor: default; opacity: 0.75; }
+.mode-row button:disabled:not(.on) { opacity: 0.4; }
+.cw-lobby { margin: 0 0 12px; padding: 10px 12px; border: 1px solid rgba(160,30,40,0.45); border-radius: 8px; background: rgba(40,4,10,0.35); }
+.cw-lobby .opt { margin-bottom: 10px; }
+.opt-row { display: flex; align-items: center; gap: 12px; justify-content: space-between; color: var(--gold-dim); font-size: 15px; margin: 0 0 10px; }
+.opt-row .quality { margin-top: 0; }
+.opt-row select {
+  flex: 1; max-width: 70%; font: 16px var(--serif); background: rgba(0,0,0,0.5); color: var(--ink);
+  border: 1px solid rgba(217,178,90,0.5); border-radius: 6px; padding: 6px 8px; min-height: 36px;
+}
+.opt-row select:disabled { opacity: 0.6; }
+#hostCtl > span { display: flex; gap: 10px; flex-wrap: wrap; }
+.cw-panel h2 small { font-family: var(--serif); font-size: 18px; color: var(--ink); font-style: italic; margin-left: 6px; }
+.cw-panel h2 { color: #e0434f; text-shadow: 0 0 18px rgba(192,24,42,0.4); }
+.cw-panel .menu-btns { margin-top: 10px; }
+.menu-btns button.cw-menu { color: #ff8a96; }
+.menu-btns button.cw-menu small { color: #b06a72; }
+.panel .cw-tut { margin-top: 14px; padding-top: 6px; border-top: 1px solid rgba(192,24,42,0.4); }
+.center-row { justify-content: center; }
+.stats { white-space: pre-line; }
+
+/* the classic strip is meaningless in the school */
+body.school #strip { display: none; }
+
+#cwHud { position: fixed; inset: 0; z-index: 9; pointer-events: none; display: none; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; color: #f2ecdc; }
+#cwHud.show { display: block; }
+#cwHud .cw-top { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); text-align: center; text-shadow: 0 2px 6px #000; }
+#cwTimer { font: 700 30px/1 ui-monospace, 'Courier New', monospace; letter-spacing: 0.06em; color: #fff; }
+#cwTimer.low { color: #ff4655; animation: cwPulse 1s infinite; }
+#cwPhase { font-size: 12px; letter-spacing: 0.22em; color: #e0b860; margin-top: 4px; text-transform: uppercase; }
+#cwLoc { font-size: 13px; color: rgba(255,255,255,0.6); margin-top: 2px; font-style: italic; }
+#cwRole {
+  position: absolute; left: 16px; top: 14px; font-size: 12px; font-weight: 700; letter-spacing: 0.14em; padding: 5px 10px;
+  border-radius: 4px; background: rgba(10,30,50,0.7); border: 1px solid rgba(120,180,255,0.4); color: #bfe0ff;
+}
+#cwHud.killer #cwRole { background: rgba(70,6,12,0.75); border-color: rgba(255,90,100,0.5); color: #ffb0b8; }
+#cwTeam { position: absolute; left: 16px; top: 48px; margin: 0; padding: 0; list-style: none; font-size: 14px; }
+#cwTeam li { padding: 3px 10px 3px 18px; margin-bottom: 4px; border-radius: 4px; background: rgba(0,0,0,0.5); position: relative; text-shadow: 0 1px 2px #000; }
+#cwTeam li::before { content: ''; position: absolute; left: 6px; top: 50%; width: 7px; height: 7px; margin-top: -3.5px; border-radius: 50%; background: #6fe08a; }
+#cwTeam li.dead { color: rgba(255,255,255,0.4); text-decoration: line-through; }
+#cwTeam li.dead::before { background: #c0182a; }
+#cwCount {
+  position: absolute; left: 50%; top: 31vh; transform: translateX(-50%) scale(0.9); opacity: 0; transition: opacity 0.3s, transform 0.3s;
+  font: 700 22px/1.2 system-ui, sans-serif; letter-spacing: 0.08em; color: #fff; text-align: center; white-space: nowrap;
+  text-shadow: 0 0 18px rgba(200,0,20,0.8), 0 3px 8px #000;
+}
+#cwCount.show { opacity: 1; transform: translateX(-50%) scale(1); }
+#cwCount.big { font-size: clamp(40px, 6vw, 76px); color: #ff3b4b; }
+#cwCross { position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px 0 0 -2px; border-radius: 50%; background: rgba(255,255,255,0.75); box-shadow: 0 0 3px #000; display: none; }
+#cwHud.playing #cwCross { display: block; }
+#cwPrompt {
+  position: absolute; left: 50%; top: calc(50% + 34px); transform: translateX(-50%); padding: 5px 14px; border-radius: 5px;
+  background: rgba(0,0,0,0.65); border: 1px solid rgba(255,220,120,0.55); color: #ffe7a6; font-size: 15px; font-weight: 600;
+  opacity: 0; transition: opacity 0.15s; white-space: nowrap;
+}
+#cwPrompt.show { opacity: 1; }
+#cwPrompt.no { border-color: rgba(255,110,120,0.5); color: #ffb3ba; font-weight: 500; }
+#cwHud .cw-bottom {
+  position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%); display: none; align-items: flex-end; gap: 18px;
+}
+#cwHud.playing .cw-bottom { display: flex; }
+#cwAbility {
+  --cd: 0%; position: relative; width: 74px; height: 74px; border-radius: 10px; overflow: hidden; text-align: center;
+  background: rgba(10,10,14,0.75); border: 1px solid rgba(255,255,255,0.3); display: flex; flex-direction: column; justify-content: center;
+}
+#cwAbility::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: var(--cd); background: rgba(0,0,0,0.65); }
+#cwAbility b { position: absolute; left: 5px; top: 3px; font-size: 11px; color: #e0b860; z-index: 1; }
+#cwAbility span { font-size: 11px; font-weight: 700; line-height: 1.15; padding: 0 4px; z-index: 1; position: relative; }
+#cwAbility i { font-style: normal; font-size: 12px; font-weight: 700; color: #7fe39a; margin-top: 4px; z-index: 1; position: relative; }
+#cwAbility.cool i { color: #ccc; }
+#cwAbility:not(.cool) { border-color: rgba(127,227,154,0.6); box-shadow: 0 0 12px rgba(127,227,154,0.25); }
+#cwHud.killer #cwAbility:not(.cool) { border-color: rgba(255,80,90,0.7); box-shadow: 0 0 14px rgba(255,60,70,0.35); }
+#cwHud.killer #cwAbility:not(.cool) i { color: #ff8a96; }
+.cw-stam { position: relative; width: min(320px, 36vw); height: 14px; border-radius: 7px; background: rgba(0,0,0,0.6); border: 1px solid rgba(255,255,255,0.25); overflow: hidden; margin-bottom: 4px; }
+.cw-stam span { position: absolute; inset: 0; font-size: 9px; font-weight: 700; letter-spacing: 0.3em; line-height: 14px; text-align: center; color: rgba(255,255,255,0.6); }
+#cwStamFill { height: 100%; width: 100%; background: linear-gradient(90deg, #3fae5c, #8ee07a); transition: background 0.2s; }
+#cwHud.killer #cwStamFill { background: linear-gradient(90deg, #a0121e, #ff5a4a); }
+#cwStamFill.ex, #cwHud.killer #cwStamFill.ex { background: #6b6b6b; animation: cwPulse 0.6s infinite; }
+#cwItems { display: flex; gap: 8px; }
+#cwHud.killer #cwItems { display: none; }
+#cwItems .slot {
+  --c: transparent; width: 74px; height: 74px; border-radius: 10px; background: rgba(10,10,14,0.75); border: 1px dashed rgba(255,255,255,0.25);
+  display: flex; align-items: flex-end; justify-content: center; font-size: 10.5px; font-weight: 700; text-align: center; padding: 0 3px 6px;
+  position: relative; line-height: 1.1;
+}
+#cwItems .slot.full { border: 1px solid var(--c); box-shadow: inset 0 0 18px -6px var(--c), 0 0 10px -4px var(--c); }
+#cwItems .slot.full::before {
+  content: ''; position: absolute; left: 50%; top: 12px; width: 30px; height: 30px; margin-left: -15px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #fff 0%, var(--c) 45%, rgba(0,0,0,0.6) 100%); box-shadow: 0 0 12px var(--c);
+}
+#cwSpec, #cwSkip {
+  position: absolute; left: 50%; transform: translateX(-50%); opacity: 0; transition: opacity 0.3s; text-shadow: 0 2px 6px #000;
+}
+#cwSpec { top: 74px; font-size: 14px; font-weight: 700; letter-spacing: 0.2em; color: #cfd8ff; background: rgba(0,0,0,0.5); padding: 4px 14px; border-radius: 4px; }
+#cwSpec::after { content: '   ·   Click / Space: next'; font-weight: 400; letter-spacing: 0.02em; color: rgba(255,255,255,0.5); }
+#cwSkip { bottom: 18px; font-size: 13px; color: rgba(255,255,255,0.6); }
+#cwSpec.show, #cwSkip.show { opacity: 1; }
+#cwWait {
+  position: absolute; inset: 0; display: none; align-items: center; justify-content: center; text-align: center;
+  background: radial-gradient(circle at 50% 50%, rgba(40,0,6,0.55), rgba(0,0,0,0.9) 75%);
+}
+#cwWait.show { display: flex; }
+#cwWait .k { letter-spacing: 0.3em; font-size: 13px; color: #ff8a96; margin: 0; }
+#cwWait h2 { font-family: var(--title); font-weight: 400; font-size: clamp(44px, 7vw, 90px); margin: 4px 0; color: #ff3b4b; text-shadow: 0 0 30px rgba(200,0,20,0.7); }
+#cwWaitTxt { color: #d8ccb2; font-style: italic; margin: 0 0 8px; }
+#cwWaitCount { font: 700 64px/1 ui-monospace, monospace; color: #fff; text-shadow: 0 0 20px rgba(255,40,60,0.8); margin-bottom: 14px; }
+#cwWait .small { color: rgba(255,255,255,0.6); font-size: 14px; line-height: 1.7; }
+#cwWait b { color: #ffd890; }
+#cwPhone {
+  position: absolute; left: 50%; top: 18vh; width: min(420px, 86vw); transform: translate(-50%, -14px) scale(0.96); opacity: 0;
+  transition: opacity 0.25s, transform 0.25s; border-radius: 16px; overflow: hidden; background: rgba(28,28,34,0.94);
+  box-shadow: 0 18px 60px rgba(0,0,0,0.7), 0 0 0 1px rgba(255,255,255,0.12);
+}
+#cwPhone.show { opacity: 1; transform: translate(-50%, 0) scale(1); }
+#cwPhone .ph-head { display: flex; align-items: center; gap: 8px; padding: 9px 14px; background: #c0182a; font-size: 13px; font-weight: 800; letter-spacing: 0.12em; color: #fff; }
+#cwPhone .ph-head span { width: 20px; height: 20px; border-radius: 50%; background: #fff; color: #c0182a; display: inline-flex; align-items: center; justify-content: center; font-weight: 900; }
+#cwPhone p { margin: 0; padding: 14px 16px 16px; font-size: 17px; font-weight: 600; line-height: 1.35; color: #fff; }
+@keyframes cwPulse { 50% { opacity: 0.45; } }
+@media (max-height: 640px) {
+  #cwAbility, #cwItems .slot { width: 60px; height: 60px; }
+  #cwTeam { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { #cwTimer.low, #cwStamFill.ex { animation: none; } }
+/* keep subtitles / hints clear of the Clone Wars HUD */
+body.school #subs { bottom: 132px; }
+body.school #hint { top: 104px; }
+body.school #alert { top: 40vh; }
+@media (max-height: 800px) {
+  .cw-panel { padding: 18px 26px; }
+  .cw-panel h2 { font-size: 34px; margin-bottom: 6px; }
+  .cw-panel p { font-size: 15px; margin-bottom: 6px; }
+  .cw-panel .opt { margin-bottom: 8px; }
+  .cw-panel .menu-btns { flex-direction: row; flex-wrap: wrap; gap: 4px 22px; align-items: baseline; }
+  .cw-panel .menu-btns button { min-height: 36px; font-size: 20px; }
+  .cw-panel .menu-btns button.primary { font-size: 24px; flex-basis: 100%; }
+  .cw-panel .menu-btns button small { display: inline; margin-left: 8px; }
+}

@@ -54,12 +54,22 @@
     { id: 'santa', name: "Santa's Rival", robe: 'evergreen', crown: 'santa', trim: 'candy', ring: 'bell' },
     { id: 'plague', name: 'Plague Doctor Royale', robe: 'black', crown: 'plague', trim: 'sable', ring: 'emerald' },
   ];
-  const DEFAULT = { name: 'Lord Al', robe: 'crimson', crown: 'classic', trim: 'ermine', ring: 'ruby' };
+  // Clone Wars skins: which body you wear as a Survivor / as the Killer
+  const SURVS = [
+    { id: 'janitor', name: 'The Janitor' },
+    { id: 'lordal', name: 'Lord Al (your outfit)' },
+  ];
+  const KILLS = [
+    { id: 'clone', name: 'The Clone' },
+    { id: 'mouse', name: 'Krampus Mouse' },
+    { id: 'tree', name: 'Skinwalker Tree' },
+  ];
+  const DEFAULT = { name: 'Lord Al', robe: 'crimson', crown: 'classic', trim: 'ermine', ring: 'ruby', surv: 'janitor', kill: 'clone' };
   const KEY = 'lordAlSilentNight.look.v1';
   const find = (list, id) => list.find((o) => o.id === id);
 
   const Look = (LA.Look = {
-    ROBES, CROWNS, TRIMS, RINGS, PRESETS, DEFAULT, MAX_NAME: 16,
+    ROBES, CROWNS, TRIMS, RINGS, PRESETS, SURVS, KILLS, DEFAULT, MAX_NAME: 16,
     robeHex: (l) => (find(ROBES, l.robe) || ROBES[0]).hex,
     trimHex: (l) => (find(TRIMS, l.trim) || TRIMS[0]).hex,
     ringHex: (l) => (find(RINGS, l.ring) || RINGS[0]).hex,
@@ -77,6 +87,8 @@
         crown: find(CROWNS, l.crown) ? l.crown : DEFAULT.crown,
         trim: find(TRIMS, l.trim) ? l.trim : DEFAULT.trim,
         ring: find(RINGS, l.ring) ? l.ring : DEFAULT.ring,
+        surv: find(SURVS, l.surv) ? l.surv : DEFAULT.surv,
+        kill: find(KILLS, l.kill) ? l.kill : DEFAULT.kill,
       };
     },
     load() {
@@ -84,9 +96,9 @@
       return Object.assign({}, DEFAULT);
     },
     save(l) { try { localStorage.setItem(KEY, JSON.stringify(Look.sanitize(l))); } catch (e) { /* ignore */ } },
-    same: (a, b) => !!a && !!b && a.name === b.name && a.robe === b.robe && a.crown === b.crown && a.trim === b.trim && a.ring === b.ring,
+    same: (a, b) => !!a && !!b && a.name === b.name && a.robe === b.robe && a.crown === b.crown && a.trim === b.trim && a.ring === b.ring && a.surv === b.surv && a.kill === b.kill,
     /** The faceless default players who replace you in the Skinwalker ending. */
-    generic: (n) => ({ name: 'Player' + (1000 + ((n * 7919) % 9000)), robe: ['midnight', 'mustard', 'purple'][n % 3], crown: 'classic', trim: 'ermine', ring: 'ruby' }),
+    generic: (n) => ({ name: 'Player' + (1000 + ((n * 7919) % 9000)), robe: ['midnight', 'mustard', 'purple'][n % 3], crown: 'classic', trim: 'ermine', ring: 'ruby', surv: 'lordal', kill: 'clone' }),
   });
   Look.current = Look.load();
 
