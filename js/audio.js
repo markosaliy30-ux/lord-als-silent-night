@@ -768,6 +768,19 @@
       tone('square', 960, s, 0.4, master, 0.035, { filter: 'lowpass', ff: 3000, hold: 0.3 });
     }
   };
+  /** Crawling through a sheet-metal air duct: hollow knocks and scrapes for `dur` seconds, from the grate. */
+  A.ventCrawl = (pos, dur = 1.4) => {
+    if (!ctx) return; const t = ctx.currentTime, d = spot(pos, 0.35, 1.1);
+    noise(t, 0.08, d, 0.5, { type: 'bandpass', freq: 900, Q: 3 });                     // the grate
+    tone('triangle', 260, t, 0.25, d, 0.18, { to: 140 });
+    const n = Math.max(2, Math.round(dur * 3));
+    for (let i = 0; i < n; i++) {
+      const s = t + 0.15 + (i * dur) / n + R() * 0.08;
+      tone('sine', 150 + R() * 60, s, 0.16, d, 0.22, { to: 70 });                     // a hollow knock of a knee on tin
+      noise(s, 0.18, d, 0.14, { type: 'bandpass', freq: 1400 + R() * 900, Q: 5 });     // sheet metal flexing
+      noise(s + 0.05, 0.25, d, 0.06, { type: 'highpass', freq: 3000 });                // a scrape
+    }
+  };
   /** Killer ability: a distorted, echoing screech heard across the whole school. */
   A.cloneScream = () => {
     if (!ctx) return; const t = ctx.currentTime;

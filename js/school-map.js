@@ -2,19 +2,24 @@
    school-map.js — "Clone Wars: School Escape": the school main floor.
 
    Built from a 2D ASCII tile grid that follows the hand-drawn floor plan
-   (1 tile = 4 m × 4 m, walls 0.4 m thick and 4.2 m high):
-     • a long North↔South spine corridor
+   (1 tile = 5 m × 5 m, walls 0.4 m thick; rooms 4 m high, the Food Court
+   6 m, Drama/Dance 8 m and the Main Hall 22 m):
+     • a 5 m wide, ~145 m North↔South spine corridor; between the two
+       junctions it is the glass corridor (E: glass onto the grounds,
+       W: windows over the sunken Sports Hall, 10 m down)
      • North T-junction: Sixth Form Corridor (W: Seating Area + 3 rooms)
        · Science Corridor (E: 6 rooms, 3 each side)
      • Middle cross-junction: Maths Corridor (W) · Woodwork Corridor
        (E: Computer Room + 4 Woodwork rooms)
-     • South: Medical Room + Office/EXIT (W) · Food Court, Main Hall and the
+     • South: Maths 4/5, Office and Medical Room (W; the Office's EXIT opens
+       onto the Highlands entrance plaza) · Food Court, Main Hall and the
        Dance Room behind pull-back curtains (E) · 2 Drama rooms (far South)
+     • crawlable vents link the dead-end rooms to nearby corridors
    A doorway ("||" on the plan) is an opening cut into a wall line.
 
    Walls are solid boxes (posts, runs and lintels) merged into one mesh,
-   double-sided and never frustum-culled, under one continuous ceiling, so
-   no angle can show the void. Collision, line of sight and A* run on a
+   double-sided and never frustum-culled, with a ceiling on every tile at
+   its room's height, so no angle can show the void. Collision, line of sight and A* run on a
    0.2 m occupancy grid rasterised from the same wall boxes.
    Coordinates: x = east, z = south, y = up (metres). Yaw 0 looks north (-z).
    ===================================================================== */
@@ -23,66 +28,95 @@
   const U = LA.U, T = LA.Tex;
   const R = Math.random;
 
-  const TILE = 4, HALF_T = 0.2;          // tile size, half wall thickness
-  const CELL = 0.2, X0 = -32, Z0 = -52, NX = 320, NZ = 540;
-  const WALL_H = 4.2, WALL_TOP = 4.26;   // the ceiling sits at 4.2; walls poke just through it
-  const DOOR_TOP = 2.4, CURT_TOP = 3.4;
-  const FURN = 1, DOOR = 2, CURT = 4;
-  const NAV = 0.5, NNX = Math.round((NX * CELL) / NAV), NNZ = Math.round((NZ * CELL) / NAV); // A* grid
+  const TILE = 5, HALF_T = 0.2;          // tile size, half wall thickness
+  const WALL_H = 4.0, WALL_TOP = 4.06;   // standard rooms & corridors: the ceiling sits at 4 m
+  const DOOR_TOP = 2.4, CURT_TOP = 5.0;
+  const SPORT_Y = -10;                   // the Sports Hall floor, 10 m below the glass corridor
+  const SILL = 0.9, HEAD = 2.9;          // classroom window band
+  const OSILL = 0.25, OHEAD = 3.6;       // the big Sports Hall viewing windows (nearly floor to ceiling)
+  const FURN = 1, DOOR = 2, CURT = 4, GLASS = 8;
 
   /* ======================= THE TILE GRID =======================
-     columns -7…7 (x = col × 4), rows -2…23 (z = (row - 10) × 4).
-     Corridor letters (C N E M W R K) are open to each other; every other
-     change of letter is a wall.                                         */
-  const C_MIN = -7, R_MIN = -2;
+     columns -12…10 (x = col × 5), rows 0…33 (z = (row - 17) × 5).
+     Corridor letters (C N E M W R) are open to each other; every other
+     change of letter is a wall.  Outside: '.' grass · 'q' the glass
+     corridor's courtyard · 'p' the "Welcome to Highlands" plaza.
+     'S' is the Sports Hall, sunk 10 m below the main floor (look only).  */
+  const C_MIN = -12, R_MIN = 0, R_Z = 17;
   const GRID = [
-    // c:-7 …  0  … 7
-    'bbbbaaa.1122333', // r -2   Sixth Form 2 · Sixth Form 1 | Science 1-3
-    'bbbbaaa.1122333', // r -1
-    'NNNNNNNCEEEEEEE', // r  0   Sixth Form Corridor ─┼─ Science Corridor  (North T-junction)
-    '..eeeccC4455666', // r  1   Seating Area · Sixth Form 3 | Science 4-6
-    '..eeeccC4455666', // r  2
-    '.......C.......', // r  3   the spine
-    '.......C.......', // r  4
-    'oonnmmmCPPwwxxx', // r  5   Maths 3-1 | Computer Room · Woodwork 1-2
-    'oonnmmmCPPwwxxx', // r  6
-    'MMMMMMMCWWWWWWW', // r  7   Maths Corridor ─┼─ Woodwork Corridor  (middle cross-junction)
-    'vvvuuhhCyyyzzzz', // r  8   Maths 5 · Maths 4 · Medical | Woodwork 3-4
-    'vvvuuhhCyyyzzzz', // r  9
-    '....OOOCFFFFF..', // r 10   Office | Food Court
-    '...XOOOCFFFFF..', // r 11   EXIT (outside) ← Office
-    '....OOOCFFFFF..', // r 12
-    '....OOOCFFFFF..', // r 13
-    '.......CHHHHH..', // r 14   Main Hall
-    '..KKKKKCHHHHH..', // r 15   Caretaker corridor
-    '...tt..CHHHHH..', // r 16   Store
-    '.......CHHHHH..', // r 17
-    '.......CJJJJ...', // r 18   Dance Room (curtains to the Hall)
-    '.......CJJJJ...', // r 19
-    '.......CRRRRRRR', // r 20   Drama Corridor
-    '........DDDGGGG', // r 21   Drama 1 · Drama 2
-    '........DDDGGGG', // r 22
-    '........DDDGGGG', // r 23
+    // c:-12 …   -1 0 1 …    10
+    '.....bbbbaaa.1122333...', // r  0   Sixth Form 2 · Sixth Form 1 | Science 1-3
+    '.....bbbbaaa.1122333...', // r  1
+    '.....NNNNNNNCEEEEEEE...', // r  2   Sixth Form Corridor ─┼─ Science Corridor  (North T-junction)
+    '.......eeeccC4455666...', // r  3   Seating Area · Sixth Form 3 | Science 4-6
+    '.......eeeccC4455666...', // r  4
+    '....SSSSSSSSCqqqqqqq...', // r  5   the glass corridor: Sports Hall (W, 10 m down) | courtyard (E)
+    '....SSSSSSSSCqqqqqqq...', // r  6
+    '....SSSSSSSSCqqqqqqq...', // r  7
+    '....SSSSSSSSCqqqqqqq...', // r  8
+    '....SSSSSSSSCqqqqqqq...', // r  9
+    '....SSSSSSSSCqqqqqqq...', // r 10
+    '....ooonnmmmCPPwwxxx...', // r 11   Maths 3-1 | Computer Room · Woodwork 1-2
+    '....ooonnmmmCPPwwxxx...', // r 12
+    '....MMMMMMMMCWWWWWWW...', // r 13   Maths Corridor ─┼─ Woodwork Corridor  (middle cross-junction)
+    '....vvvOOuuhCyyyzzzz...', // r 14   Maths 5 · Office · Maths 4 · Medical | Woodwork 3-4
+    '....vvvOOuuhCyyyzzzz...', // r 15   ← their south wall is the "Welcome to Highlands" facade
+    'pppppppXXpppCFFFFFFFF..', // r 16   the plaza · EXIT porch | Food Court
+    'ppppppppppppCFFFFFFFF..', // r 17
+    'ppppppppppppCFFFFFFFF..', // r 18
+    'ppppppppppppCFFFFFFFF..', // r 19
+    'ppppppppppppCFFFFFFFF..', // r 20
+    'ppppppppppppCHHHHHHHHH.', // r 21   Main Hall (22 m tall)
+    'ppppppppppppCHHHHHHHHH.', // r 22
+    'ppppppppppppCHHHHHHHHH.', // r 23
+    'ppppppppppppCHHHHHHHHH.', // r 24
+    '............CHHHHHHHHH.', // r 25
+    '............CHHHHHHHHH.', // r 26
+    '............CJJJJJ.....', // r 27   Dance Room (curtains to the Hall)
+    '............CJJJJJ.....', // r 28
+    '............CJJJJJ.....', // r 29
+    '............CRRRRRRRRR.', // r 30   Drama Corridor
+    '.............DDDDGGGGG.', // r 31   Drama 1 · Drama 2
+    '.............DDDDGGGGG.', // r 32
+    '.............DDDDGGGGG.', // r 33
   ];
-  const CORR = 'CNEMWRK';
+  const NCOL = GRID[0].length, NROW = GRID.length;
+  const CORR = 'CNEMWR', OUT = '.qp';
   const LEGEND = {
     C: ['spine', 'Main Corridor', 'corr'], N: ['sixth', 'Sixth Form Corridor', 'corr'], E: ['scic', 'Science Corridor', 'corr'],
     M: ['mathc', 'Maths Corridor', 'corr'], W: ['woodc', 'Woodwork Corridor', 'corr'], R: ['dramc', 'Drama Corridor', 'corr'],
-    K: ['caretc', 'Caretaker Corridor', 'corr'],
     a: ['6a', 'Sixth Form 1', 'class6'], b: ['6b', 'Sixth Form 2', 'class6'], c: ['6c', 'Sixth Form 3', 'class6'], e: ['seat', 'Seating Area', 'seating'],
     1: ['s1', 'Science 1', 'science'], 2: ['s2', 'Science 2', 'science'], 3: ['s3', 'Science 3', 'science'],
     4: ['s4', 'Science 4', 'science'], 5: ['s5', 'Science 5', 'science'], 6: ['s6', 'Science 6', 'science'],
     m: ['m1', 'Maths 1', 'maths'], n: ['m2', 'Maths 2', 'maths'], o: ['m3', 'Maths 3', 'maths'], u: ['m4', 'Maths 4', 'maths'], v: ['m5', 'Maths 5', 'maths'],
     h: ['med', 'Medical Room', 'medical'],
     P: ['comp', 'Computer Room', 'computer'], w: ['w1', 'Woodwork 1', 'wood'], x: ['w2', 'Woodwork 2', 'wood'], y: ['w3', 'Woodwork 3', 'wood'], z: ['w4', 'Woodwork 4', 'wood'],
-    O: ['office', 'Office', 'office'], X: ['porch', 'Outside', 'porch', 'outside'], t: ['store', 'Store Room', 'store'],
+    O: ['office', 'Office', 'office'], X: ['porch', 'Outside', 'porch', 'paving'],
     F: ['food', 'Food Court', 'food', 'pad'], H: ['hall', 'Main Hall', 'hall', 'wood'], J: ['dance', 'Dance Room', 'dance', 'wood'],
     D: ['d1', 'Drama 1', 'drama'], G: ['d2', 'Drama 2', 'drama'],
   };
+  /** ceiling height by room type: corridors & classrooms 4 m, Drama/Dance ~2×, the Main Hall ~5.5× */
+  const HEIGHT = { hall: 22, dance: 8, drama: 8, food: 6 };
   const tileCh = (c, r) => { const row = GRID[r - R_MIN]; return row ? row[c - C_MIN] || '.' : '.'; };
-  const tileX = (c) => c * TILE, tileZ = (r) => (r - 10) * TILE;
-  const colOf = (x) => Math.floor((x + TILE / 2) / TILE), rowOf = (z) => Math.floor((z + TILE / 2) / TILE) + 10;
-  const isWall = (a, b) => a !== b && !(a === '.' && b === '.') && !(CORR.includes(a) && CORR.includes(b));
+  const isOut = (ch) => OUT.includes(ch);
+  const tileX = (c) => c * TILE, tileZ = (r) => (r - R_Z) * TILE;
+  const colOf = (x) => Math.floor((x + TILE / 2) / TILE), rowOf = (z) => Math.floor((z + TILE / 2) / TILE) + R_Z;
+  const chH = (ch) => (isOut(ch) ? 0 : ch === 'S' ? WALL_H : ch === 'X' ? WALL_H : HEIGHT[(LEGEND[ch] || [])[2]] || WALL_H);
+  const isWall = (a, b) => a !== b && !(isOut(a) && isOut(b)) && !(CORR.includes(a) && CORR.includes(b));
+  /** what stands between two tiles: solid wall, a window band, floor-to-ceiling glass or an invisible barrier */
+  function edgeKind(a, b) {
+    const has = (x, y) => (a === x && b === y) || (a === y && b === x);
+    if ((a === 'X' && isOut(b)) || (b === 'X' && isOut(a))) return 'barrier';
+    if (has('C', 'q')) return 'glass';
+    if (has('C', 'S')) return 'overlook';
+    if (has('v', 'p') || has('u', 'p')) return 'window';
+    return 'solid';
+  }
+  // the occupancy grid covers the whole tile grid (0.2 m cells), the A* grid is 0.5 m
+  const CELL = 0.2;
+  const X0 = tileX(C_MIN) - TILE / 2 - 1, Z0 = tileZ(R_MIN) - TILE / 2 - 1;
+  const NX = Math.ceil((NCOL * TILE + 2) / CELL), NZ = Math.ceil((NROW * TILE + 2) / CELL);
+  const NAV = 0.5, NNX = Math.ceil((NX * CELL) / NAV), NNZ = Math.ceil((NZ * CELL) / NAV);
 
   /* ======================= TEXTURES (procedural, 512²) ======================= */
   function tex(c, o = {}) { const t = T.toTex(c, Object.assign({ aniso: 8 }, o)); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; }
@@ -366,6 +400,15 @@
     }
     return T.toTex(c, { aniso: 4 });
   }
+  /** A frameless-look glass entrance door: steel edge rails, a push bar, a red EXIT sticker, clear glass. */
+  function glassDoorTex() {
+    const c = T.canvas(256, 512), g = c.getContext('2d');
+    g.fillStyle = 'rgba(160,190,210,0.2)'; g.fillRect(0, 0, 256, 512);
+    g.fillStyle = 'rgba(150,158,166,1)'; g.fillRect(0, 0, 256, 16); g.fillRect(0, 470, 256, 42); g.fillRect(0, 0, 14, 512); g.fillRect(242, 0, 14, 512);
+    g.fillStyle = 'rgba(205,210,215,1)'; g.fillRect(24, 250, 208, 14);
+    g.fillStyle = 'rgba(200,30,30,0.95)'; g.fillRect(88, 180, 80, 26); g.fillStyle = '#fff'; g.font = 'bold 20px Arial'; g.textAlign = 'center'; g.fillText('EXIT', 128, 200);
+    return T.toTex(c, { aniso: 4 });
+  }
   function curtainTex(hex) {
     const c = T.canvas(256, 256), g = c.getContext('2d');
     for (let x = 0; x < 256; x++) {
@@ -377,15 +420,131 @@
     g.fillStyle = 'rgba(0,0,0,0.25)'; g.fillRect(0, 230, 256, 26);
     return T.toTex(c, { repeat: [1, 1] });
   }
-  function outsideTex() {
-    const c = T.canvas(256, 256), g = c.getContext('2d');
-    const gr = g.createLinearGradient(0, 0, 0, 256); gr.addColorStop(0, '#0b1730'); gr.addColorStop(0.6, '#4a6488'); gr.addColorStop(0.62, '#dfe8f2'); gr.addColorStop(1, '#f6f9fc');
-    g.fillStyle = gr; g.fillRect(0, 0, 256, 256);
-    g.fillStyle = '#fffbe8'; g.beginPath(); g.arc(190, 50, 16, 0, 7); g.fill();
-    for (let i = 0; i < 60; i++) { g.fillStyle = 'rgba(255,255,255,0.8)'; g.fillRect(R() * 256, R() * 140, 1, 1); }
-    g.fillStyle = '#101820';
-    for (let i = 0; i < 9; i++) { const x = i * 32 + R() * 10, h = 40 + R() * 40; g.beginPath(); g.moveTo(x - 16, 160); g.lineTo(x, 160 - h); g.lineTo(x + 16, 160); g.fill(); }
-    return T.toTex(c, { noMip: true });
+  /* ---- outside: the Highlands entrance, the courtyards and the night sky ---- */
+  /** Buff-red stretcher-bond brick (512 px = 2 m wide × 1 m tall). */
+  function brickTex() {
+    const S = 512, n = vnoise(S, 16), bw = 64, bh = 20;  // 0.25 m × 0.04 m-ish courses at this scale
+    const tint = []; for (let k = 0; k < 400; k++) tint.push((R() - 0.5) * 26);
+    const at = (x, y) => { const row = (y / bh) | 0, off = row % 2 ? bw / 2 : 0, col = (((x + off) / bw) | 0); return { row, col, mx: (x + off) % bw, my: y % bh }; };
+    const map = paint(S, (x, y, i) => {
+      const b = at(x, y);
+      if (b.mx < 3 || b.my < 3) { const v = 128 + (R() - 0.5) * 16; return [v, v * 0.97, v * 0.92]; }    // mortar
+      const t = tint[(b.row * 9 + b.col * 7) % 400], v = (n[i] - 0.5) * 18 + (R() - 0.5) * 14 + t;
+      return [128 + v, 74 + v * 0.6, 56 + v * 0.45];
+    });
+    const bump = paint(S, (x, y) => { const b = at(x, y); return grey(b.mx < 3 || b.my < 3 ? 40 : 170 + (R() - 0.5) * 40); });
+    return { map: tex(map), bump: tex(bump, { linear: true }) };
+  }
+  /** Big light-grey concrete plaza slabs, 1.2 × 0.6 m with dark joints (512 px = 2.4 m). */
+  function pavingTex() {
+    const S = 512, n = vnoise(S, 12), f = vnoise(S, 64), sw = 256, sh = 128;
+    const tint = []; for (let k = 0; k < 16; k++) tint.push((R() - 0.5) * 14);
+    const map = paint(S, (x, y, i) => {
+      const row = (y / sh) | 0, off = row % 2 ? sw / 2 : 0, mx = (x + off) % sw, my = y % sh;
+      if (mx < 3 || my < 3) return grey(70);
+      const v = 158 + (n[i] - 0.5) * 22 + (f[i] - 0.5) * 16 + (R() - 0.5) * 10 + tint[(row * 3 + ((((x + off) / sw) | 0))) % 16];
+      return [v, v, v * 1.02];
+    });
+    const bump = paint(S, (x, y, i) => { const row = (y / sh) | 0, off = row % 2 ? sw / 2 : 0; return grey((x + off) % sw < 3 || y % sh < 3 ? 30 : 150 + (f[i] - 0.5) * 60); });
+    return { map: tex(map), bump: tex(bump, { linear: true }) };
+  }
+  /** Dark mown grass (512 px = 4 m). */
+  function grassTex() {
+    const S = 512, n = vnoise(S, 8), m = vnoise(S, 40);
+    const map = paint(S, (x, y, i) => { const v = (n[i] - 0.5) * 30 + (m[i] - 0.5) * 20 + (R() - 0.5) * 40; return [44 + v * 0.5, 78 + v, 38 + v * 0.4]; });
+    return { map: tex(map) };
+  }
+  /** Warm brown horizontal timber cladding boards (512 px = 2 m). */
+  function timberTex() {
+    const S = 512, n = vnoise(S, 24), rows = 12, rh = S / rows;
+    const tone = []; for (let k = 0; k < rows; k++) tone.push(0.85 + R() * 0.25);
+    const map = paint(S, (x, y, i) => {
+      const row = (y / rh) | 0, k = tone[row], ly = y % rh;
+      if (ly < 3) return [40, 24, 14];
+      const grain = Math.sin(x * 0.07 + n[i] * 9 + row) * 8;
+      const shade = ly > rh - 6 ? -16 : 0;
+      return [(140 + grain + shade) * k, (82 + grain * 0.6 + shade) * k, (46 + grain * 0.3 + shade) * k];
+    });
+    const bump = paint(S, (x, y) => grey(y % rh < 3 ? 20 : 160));
+    return { map: tex(map), bump: tex(bump, { linear: true }) };
+  }
+  /** Sage-green standing-seam metal roof (512 px = 4 m). */
+  function roofTex() {
+    const S = 512, n = vnoise(S, 10);
+    const map = paint(S, (x, y, i) => {
+      const seam = x % 64 < 4 ? 26 : x % 64 < 8 ? -18 : 0, v = (n[i] - 0.5) * 16 + (R() - 0.5) * 6 + seam;
+      return [104 + v, 124 + v, 100 + v];
+    });
+    const bump = paint(S, (x) => grey(x % 64 < 4 ? 240 : x % 64 < 8 ? 40 : 128));
+    return { map: tex(map), bump: tex(bump, { linear: true }) };
+  }
+  /** Curtain-wall glazing: dark panes in light grey mullions, a faint sky sheen (512 px = 3 m × 3 m). */
+  function glazingTex() {
+    const c = T.canvas(512, 512), g = c.getContext('2d');
+    g.fillStyle = '#b9c0c6'; g.fillRect(0, 0, 512, 512);
+    for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) {
+      const x = a * 256 + 10, y = b * 256 + 10, w = 236, h = 236;
+      const gr = g.createLinearGradient(x, y, x + w * 0.6, y + h);
+      gr.addColorStop(0, '#2a3a52'); gr.addColorStop(0.45, '#0e141e'); gr.addColorStop(1, '#070a10');
+      g.fillStyle = gr; g.fillRect(x, y, w, h);
+      g.fillStyle = 'rgba(160,190,230,0.06)'; g.beginPath(); g.moveTo(x + w * 0.2, y); g.lineTo(x + w * 0.45, y); g.lineTo(x, y + h * 0.55); g.lineTo(x, y + h * 0.3); g.fill();
+    }
+    return tex(c);
+  }
+  /** "Welcome to Highlands" in bold bright-green letters (alpha-cut). */
+  function welcomeTex() {
+    const c = T.canvas(2048, 256), g = c.getContext('2d');
+    g.font = '900 170px "Arial Black", "Helvetica Neue", Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.lineWidth = 10; g.strokeStyle = '#1a5a14'; g.strokeText('Welcome to Highlands', 1024, 136);
+    g.fillStyle = '#62e03c'; g.fillText('Welcome to Highlands', 1024, 132);
+    const t = T.toTex(c, { aniso: 8 }); return t;
+  }
+  /** Sports Hall court lines (badminton + basketball) on transparent, for a 40 × 30 m floor. */
+  function courtTex() {
+    const W = 1600, H = 1200, c = T.canvas(W, H), g = c.getContext('2d'), k = W / 40;   // 40 px per metre
+    const line = (col, w) => { g.strokeStyle = col; g.lineWidth = w; };
+    // basketball (28 × 15) in red
+    line('rgba(210,40,40,0.95)', 5);
+    const bx = 6 * k, by = 7.5 * k, bw = 28 * k, bh = 15 * k;
+    g.strokeRect(bx, by, bw, bh); g.beginPath(); g.moveTo(bx + bw / 2, by); g.lineTo(bx + bw / 2, by + bh); g.stroke();
+    g.beginPath(); g.arc(bx + bw / 2, by + bh / 2, 1.8 * k, 0, 7); g.stroke();
+    for (const s of [0, 1]) {
+      const ex = s ? bx + bw : bx, dir = s ? -1 : 1;
+      g.strokeRect(s ? ex - 5.8 * k : ex, by + bh / 2 - 2.45 * k, 5.8 * k, 4.9 * k);
+      g.beginPath(); g.arc(ex + dir * 5.8 * k, by + bh / 2, 1.8 * k, 0, 7); g.stroke();
+      g.beginPath(); g.arc(ex + dir * 1.575 * k, by + bh / 2, 6.75 * k, s ? Math.PI / 2 + 0.22 : -Math.PI / 2 + 0.22, s ? Math.PI * 1.5 - 0.22 : Math.PI / 2 - 0.22); g.stroke();
+    }
+    // 4 badminton courts (13.4 × 6.1) in yellow and white
+    line('rgba(240,214,60,0.9)', 4);
+    for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) {
+      const x = (3 + a * 20) * k, y = (3.5 + b * 16) * k;
+      g.strokeRect(x, y, 13.4 * k, 6.1 * k); g.beginPath(); g.moveTo(x + 6.7 * k, y); g.lineTo(x + 6.7 * k, y + 6.1 * k); g.stroke();
+      g.beginPath(); g.moveTo(x + 4.72 * k, y); g.lineTo(x + 4.72 * k, y + 6.1 * k); g.moveTo(x + 8.68 * k, y); g.lineTo(x + 8.68 * k, y + 6.1 * k); g.stroke();
+    }
+    line('rgba(235,235,235,0.85)', 4); g.strokeRect(1.2 * k, 1.2 * k, 37.6 * k, 27.6 * k);
+    return T.toTex(c, { aniso: 8 });
+  }
+  /** A dark, moody night-into-dusk sky dome: navy overhead, a sick orange-violet glow on the horizon, stars, cloud. */
+  function skyTex() {
+    const W = 1024, H = 512, c = T.canvas(W, H), g = c.getContext('2d');
+    const gr = g.createLinearGradient(0, 0, 0, H);
+    gr.addColorStop(0, '#02030a'); gr.addColorStop(0.28, '#060a1a'); gr.addColorStop(0.42, '#121a36');
+    gr.addColorStop(0.47, '#2c2540'); gr.addColorStop(0.495, '#5a3436'); gr.addColorStop(0.5, '#1a1418'); gr.addColorStop(1, '#050507');
+    g.fillStyle = gr; g.fillRect(0, 0, W, H);
+    for (let i = 0; i < 520; i++) { const y = Math.pow(R(), 1.6) * H * 0.42; g.fillStyle = `rgba(230,235,255,${0.25 + R() * 0.7})`; const s = R() < 0.06 ? 2 : 1; g.fillRect(R() * W, y, s, s); }
+    for (let i = 0; i < 26; i++) {   // ragged cloud banks catching the last light
+      const x = R() * W, y = H * (0.3 + R() * 0.16), w = 80 + R() * 220, h = 8 + R() * 18;
+      const cg = g.createRadialGradient(x, y, 1, x, y, w / 2); cg.addColorStop(0, `rgba(${40 + R() * 30},${30 + R() * 20},${50 + R() * 20},0.55)`); cg.addColorStop(1, 'rgba(20,20,40,0)');
+      g.fillStyle = cg; g.save(); g.translate(x, y); g.scale(1, h / w); g.beginPath(); g.arc(0, 0, w / 2, 0, 7); g.restore(); g.fill();
+    }
+    // the moon, low and hazy
+    const mx = W * 0.62, my = H * 0.3, mg = g.createRadialGradient(mx, my, 2, mx, my, 60);
+    mg.addColorStop(0, 'rgba(255,248,226,1)'); mg.addColorStop(0.18, 'rgba(240,232,210,0.9)'); mg.addColorStop(0.24, 'rgba(160,170,200,0.25)'); mg.addColorStop(1, 'rgba(60,70,110,0)');
+    g.fillStyle = mg; g.beginPath(); g.arc(mx, my, 60, 0, 7); g.fill();
+    // a ragged tree line on the horizon
+    g.fillStyle = '#040406';
+    for (let x = 0; x <= W; x += 3) { const h = 6 + Math.abs(Math.sin(x * 0.05) * 7 + Math.sin(x * 0.013) * 9) + R() * 3; g.fillRect(x, H * 0.5 - h, 3, h + 2); }
+    const t = T.toTex(c, { noMip: true }); return t;
   }
 
   /* ======================= GEOMETRY HELPERS ======================= */
@@ -616,7 +775,48 @@
       for (let k = 0; k < 4; k++) M.cyl(0.11, 0.13, 0.32, -1.2 + k * 0.8, 2.7, 0.12, C.black, 10, 0.5);
       return M.build();
     },
-    stage: () => { const M = Model(); M.box(3.0, 0.6, 12, 0, 0.3, 0, C.dwood).box(3.02, 0.05, 12.02, 0, 0.6, 0, C.black); return M.build(); },
+    stage: () => { const M = Model(); M.box(4.5, 0.8, 16, 0, 0.4, 0, C.dwood).box(4.52, 0.05, 16.02, 0, 0.8, 0, C.black); for (const s of [-1, 1]) M.box(0.3, 0.16, 1.4, -2.4, 0.08 + 0.13, s * 6.5, C.dwood).box(0.3, 0.16, 1.4, -2.7, 0.08, s * 6.5, C.dwood); return M.build(); },
+    // a long traditional canteen table (4 m) with its two benches attached
+    canteenLong: () => {
+      const M = Model();
+      M.box(4.0, 0.035, 0.8, 0, 0.74, 0, C.lam).box(4.0, 0.03, 0.82, 0, 0.72, 0, C.navy);
+      for (const s of [-1, 1]) {
+        M.box(3.9, 0.04, 0.32, 0, 0.45, s * 0.68, C.blue);
+        for (const lx of [-1.7, 0, 1.7]) {
+          M.box(0.04, 0.04, 1.6, lx, 0.3, 0, C.dmetal);
+          M.box(0.035, 0.74, 0.035, lx, 0.37, s * 0.3, C.dmetal, s * 0.25);
+          M.box(0.035, 0.44, 0.035, lx, 0.22, s * 0.72, C.dmetal);
+        }
+      }
+      return M.build();
+    },
+    // a corridor bench by the glass
+    bench: () => { const M = Model(); M.box(1.8, 0.06, 0.42, 0, 0.46, 0, C.beech).box(1.8, 0.36, 0.05, 0, 0.78, 0.2, C.beech, -0.1); for (const lx of [-0.8, 0.8]) M.box(0.06, 0.46, 0.4, lx, 0.23, 0, C.dmetal); return M.build(); },
+    // Sports Hall: a wall-mounted basketball backboard + hoop, folded gym benches, wall bars, mats
+    hoop: () => { const M = Model(); M.box(0.12, 0.12, 1.4, 0, 3.6, 0.7, C.dmetal).box(1.8, 1.05, 0.04, 0, 3.6, 1.4, C.white).box(0.6, 0.45, 0.045, 0, 3.4, 1.4, C.red); M.geo(new THREE.TorusGeometry(0.23, 0.02, 6, 16), U.mat(0, 3.05, 1.65, Math.PI / 2, 0, 0), C.orange); return M.build(); },
+    gymBench: () => { const M = Model(); M.box(3.5, 0.05, 0.25, 0, 0.32, 0, C.beech); for (const lx of [-1.5, 1.5]) M.box(0.06, 0.32, 0.35, lx, 0.16, 0, C.dwood); return M.build(); },
+    wallBars: () => { const M = Model(); for (const lx of [-0.45, 0.45]) M.box(0.08, 2.6, 0.08, lx, 1.3, 0, C.beech); for (let k = 0; k < 14; k++) M.cyl(0.018, 0.018, 0.9, 0, 0.15 + k * 0.18, 0, C.beech, 6, 0, 0, Math.PI / 2); return M.build(); },
+    mats: () => { const M = Model(); for (let k = 0; k < 4; k++) M.box(2.0, 0.08, 1.0, 0, 0.04 + k * 0.08, 0, k % 2 ? C.navy : C.blue); return M.build(); },
+    // outside (moonlit material): picnic tables, young trees in square guards, hedges, the plaza bins
+    picnic: () => {
+      const M = Model(), wd = 0x8a6440, wd2 = 0x6e4e30;
+      M.box(1.9, 0.05, 0.75, 0, 0.75, 0, wd);
+      for (const s of [-1, 1]) { M.box(1.9, 0.05, 0.28, 0, 0.45, s * 0.62, wd2); M.box(0.07, 0.95, 0.07, -0.7, 0.4, s * 0.35, wd2, s * 0.5).box(0.07, 0.95, 0.07, 0.7, 0.4, s * 0.35, wd2, s * 0.5); }
+      M.box(0.06, 0.06, 1.5, -0.7, 0.42, 0, wd2).box(0.06, 0.06, 1.5, 0.7, 0.42, 0, wd2);
+      return M.build();
+    },
+    tree: () => {
+      const M = Model(), leaf = [0x3f6e2a, 0x4f8034, 0x355f24, 0x5a8c3a];
+      M.box(1.6, 0.06, 1.6, 0, 0.03, 0, 0x3a2e24).box(1.7, 0.12, 0.08, 0, 0.06, 0.82, C.lgrey).box(1.7, 0.12, 0.08, 0, 0.06, -0.82, C.lgrey).box(0.08, 0.12, 1.7, 0.82, 0.06, 0, C.lgrey).box(0.08, 0.12, 1.7, -0.82, 0.06, 0, C.lgrey);
+      for (const [x, z] of [[-0.35, -0.35], [0.35, -0.35], [-0.35, 0.35], [0.35, 0.35]]) M.box(0.05, 1.3, 0.05, x, 0.65, z, C.steel);   // the square tree guard
+      for (const y of [0.5, 1.15]) for (const sx of [-1, 1]) M.box(0.74, 0.04, 0.04, 0, y, sx * 0.35, C.steel).box(0.04, 0.04, 0.74, sx * 0.35, y, 0, C.steel);
+      M.cyl(0.07, 0.1, 3.4, 0, 1.7, 0, 0x5a4636, 8);
+      let seed = 3; const rr = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280);
+      for (let k = 0; k < 11; k++) { const y = 2.6 + rr() * 3.4, r = 0.55 + (1 - (y - 2.6) / 3.4) * 0.55, a = rr() * 6.3; M.geo(new THREE.IcosahedronGeometry(r, 0), U.mat(Math.cos(a) * 0.35, y, Math.sin(a) * 0.35, rr(), rr(), 0, 1, 1.25, 1), leaf[k % 4]); }
+      return M.build();
+    },
+    hedge: () => { const M = Model(); let seed = 7; const rr = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280); M.box(4.0, 0.9, 1.2, 0, 0.45, 0, 0x2f5a22); for (let k = 0; k < 14; k++) M.geo(new THREE.IcosahedronGeometry(0.42 + rr() * 0.2, 0), U.mat(-1.8 + k * 0.28, 0.8 + rr() * 0.2, (rr() - 0.5) * 0.6), k % 2 ? 0x3a6a2a : 0x2c5420); return M.build(); },
+    plazaBin: () => { const M = Model(); M.cyl(0.28, 0.28, 0.9, 0, 0.45, 0, 0x2a3a2a, 12).cyl(0.3, 0.3, 0.06, 0, 0.92, 0, C.dmetal, 12); return M.build(); },
     barre: () => { const M = Model(); M.cyl(0.025, 0.025, 6, 0, 1.0, 0, C.beech, 8, 0, 0, Math.PI / 2); for (let k = 0; k < 4; k++) M.box(0.04, 0.04, 0.16, -2.7 + k * 1.8, 1.0, 0.08, C.steel); return M.build(); },
     cooler: () => { const M = Model(); M.box(0.35, 1.0, 0.35, 0, 0.5, 0, C.white).cyl(0.14, 0.14, 0.4, 0, 1.2, 0, 0x6fa8dc, 12); return M.build(); },
     bin: () => { const M = Model(); M.cyl(0.18, 0.15, 0.55, 0, 0.275, 0, C.green, 10); return M.build(); },
@@ -624,12 +824,14 @@
     piano: () => { const M = Model(); M.box(1.5, 1.2, 0.6, 0, 0.6, 0, C.black).box(1.4, 0.04, 0.25, 0, 0.75, -0.4, C.white).box(0.5, 0.45, 0.35, 0, 0.23, -0.8, C.black); return M.build(); },
   };
 
+  const EXT_MODELS = new Set(['picnic', 'tree', 'hedge', 'plazaBin']);
+
   /* ======================= THE FLOOR PLAN ======================= */
   /** Rooms from the tile grid (interior rects, inset by half a wall) + the doorways. */
   function layout() {
     const rooms = [], by = {}, bounds = {};
-    for (let r = R_MIN; r < R_MIN + GRID.length; r++) for (let c = C_MIN; c < C_MIN + GRID[0].length; c++) {
-      const ch = tileCh(c, r); if (ch === '.') continue;
+    for (let r = R_MIN; r < R_MIN + NROW; r++) for (let c = C_MIN; c < C_MIN + NCOL; c++) {
+      const ch = tileCh(c, r); if (isOut(ch) || ch === 'S') continue;
       const b = bounds[ch] || (bounds[ch] = { c0: c, c1: c, r0: r, r1: r, n: 0 });
       b.c0 = Math.min(b.c0, c); b.c1 = Math.max(b.c1, c); b.r0 = Math.min(b.r0, r); b.r1 = Math.max(b.r1, r); b.n++;
     }
@@ -646,9 +848,10 @@
     }
     const doors = [];
     const snap = (v) => Math.round(v / CELL) * CELL;
-    /** A doorway on `side` of room `a`, centred at `c` (world coord along that wall), `w` wide. */
-    const door = (a, side, c, w, kind = 'open', extra = {}) => {
+    /** A doorway on `side` of room `a`, centred on tile coordinate `t` (column for N/S walls, row for E/W), `w` wide. */
+    const door = (a, side, t, w, kind = 'open', extra = {}) => {
       const r = by[a]; let x0, z0, x1, z1;
+      const c = side === 'N' || side === 'S' ? tileX(t) : tileZ(t);
       const lo = snap(c - w / 2), hi = snap(c + w / 2);
       if (side === 'N') { x0 = lo; x1 = hi; z0 = r.z0 - 2 * HALF_T; z1 = r.z0; }
       else if (side === 'S') { x0 = lo; x1 = hi; z0 = r.z1; z1 = r.z1 + 2 * HALF_T; }
@@ -659,33 +862,32 @@
       return d;
     };
     // Sixth Form: two big rooms north, one room + the open Seating Area south
-    door('6a', 'S', -4, 2.0); door('6b', 'S', -16, 2.0); door('6c', 'N', -4, 2.0);
-    door('seat', 'N', -16, 9.2);                                   // a wide open arch, no door
-    door('6a', 'W', -48, 1.6, 'open', { link: true });
+    door('6a', 'S', -2, 2.0); door('6b', 'S', -5.5, 2.0); door('6c', 'N', -1.5, 2.0);
+    door('seat', 'N', -4, 11.0);                                   // a wide open arch, no door
+    door('6a', 'W', 0, 1.6, 'open', { link: true });
     // Science: 3 rooms each side of the corridor
-    door('s1', 'S', 4, 2.0); door('s2', 'S', 12, 2.0); door('s3', 'S', 20, 2.0);
-    door('s4', 'N', 4, 2.0); door('s5', 'N', 12, 2.0); door('s6', 'N', 20, 2.0);
-    door('s1', 'E', -48, 1.6, 'open', { link: true }); door('s4', 'E', -32, 1.6, 'open', { link: true }); door('s5', 'E', -36, 1.6, 'open', { link: true });
+    door('s1', 'S', 1.5, 2.0); door('s2', 'S', 3.5, 2.0); door('s3', 'S', 6, 2.0);
+    door('s4', 'N', 1.5, 2.0); door('s5', 'N', 3.5, 2.0); door('s6', 'N', 6, 2.0);
+    door('s1', 'E', 0, 1.6, 'open', { link: true }); door('s4', 'E', 4, 1.6, 'open', { link: true }); door('s5', 'E', 3, 1.6, 'open', { link: true });
     // Maths: duo-desk rooms both sides; the Medical Room opens onto the spine
-    door('m1', 'S', -4, 2.0); door('m2', 'S', -16, 2.0); door('m3', 'S', -24, 2.0);
-    door('m4', 'N', -12, 2.0); door('m5', 'N', -20, 2.0);
-    door('m2', 'E', -20, 1.6, 'open', { link: true }); door('m3', 'E', -16, 1.6, 'open', { link: true }); door('m5', 'E', -8, 1.6, 'open', { link: true });
-    door('med', 'E', -4, 2.0);
+    door('m1', 'S', -2, 2.0); door('m2', 'S', -4.5, 2.0); door('m3', 'S', -7, 2.0);
+    door('m4', 'N', -2.5, 2.0); door('m5', 'N', -7, 2.0);
+    door('m2', 'E', 11, 1.6, 'open', { link: true }); door('m3', 'E', 12, 1.6, 'open', { link: true });
+    door('med', 'E', 14.5, 2.0);
     // Woodwork: Computer Room by the junction + 4 workshops
-    door('comp', 'S', 4, 2.0); door('w1', 'S', 12, 2.0); door('w2', 'S', 20, 2.0);
-    door('w3', 'N', 8, 2.0); door('w4', 'N', 20, 2.0);
-    door('comp', 'E', -20, 1.6, 'open', { link: true }); door('w1', 'E', -16, 1.6, 'open', { link: true }); door('w3', 'E', -8, 1.6, 'open', { link: true });
-    // South-west: the boarded, locked Office with the EXIT out of its west wall
-    door('office', 'E', 8, 2.0, 'office');
-    door('office', 'W', 4, 2.0, 'exit');
-    door('store', 'N', -12, 1.6);
+    door('comp', 'S', 1.5, 2.0); door('w1', 'S', 3.5, 2.0); door('w2', 'S', 6, 2.0);
+    door('w3', 'N', 2, 2.0); door('w4', 'N', 5.5, 2.0);
+    door('comp', 'E', 11, 1.6, 'open', { link: true }); door('w1', 'E', 12, 1.6, 'open', { link: true }); door('w3', 'E', 14, 1.6, 'open', { link: true });
+    // the boarded, locked Office off the Maths Corridor, with the glass EXIT doors out to the Highlands plaza
+    door('office', 'N', -4.5, 2.0, 'office');
+    door('office', 'S', -4.5, 3.0, 'exit');
     // South-east: Food Court & Main Hall have 2 entrances each, the Dance Room 2 + the curtains
-    door('food', 'W', 0, 2.4); door('food', 'W', 12, 2.4);
-    door('hall', 'W', 16, 2.4); door('hall', 'W', 24, 2.4);
-    door('dance', 'W', 32, 2.4); door('dance', 'S', 12, 2.0);
-    door('hall', 'S', 12, 11.6, 'curtain');
+    door('food', 'W', 17, 3.0); door('food', 'W', 19.5, 3.0);
+    door('hall', 'W', 22, 3.0); door('hall', 'W', 25.5, 3.0);
+    door('dance', 'W', 28, 2.4); door('dance', 'S', 4.5, 2.0);
+    door('hall', 'S', 3, 14.0, 'curtain');
     // far south: the Drama rooms
-    door('d1', 'N', 8, 2.0); door('d2', 'N', 20, 2.0);
+    door('d1', 'N', 2.5, 2.0); door('d2', 'N', 7, 2.0);
     return { rooms, by, doors };
   }
 
@@ -698,6 +900,7 @@
       this.navCache = new Int8Array(NNX * NNZ);
       this.built = false;
       this.CELL = CELL; this.WALL_H = WALL_H;
+      this.bounds = { x0: X0, z0: Z0, x1: X0 + NX * CELL, z1: Z0 + NZ * CELL };
     }
 
     ci(x) { return Math.floor((x - X0) / CELL); }
@@ -720,7 +923,7 @@
       // occupancy: every cell inside a tile is floor, then the wall boxes carve it
       for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) {
         const x = X0 + (i + 0.5) * CELL, z = Z0 + (j + 0.5) * CELL, ch = tileCh(colOf(x), rowOf(z));
-        if (ch === '.') continue;
+        if (isOut(ch) || ch === 'S') continue;
         const k = j * NX + i; this.cells[k] = 1; this.roomIdx[k] = idx[ch];
       }
       for (const w of this.solid) {
@@ -729,6 +932,9 @@
         for (let j = Math.max(0, j0); j <= Math.min(NZ - 1, j1); j++) for (let i = Math.max(0, i0); i <= Math.min(NX - 1, i1); i++) this.cells[j * NX + i] = 0;
       }
 
+      // glass (windows, the glass wall): solid to walk into, but light and eyes go straight through
+      for (const p of this.hPieces) if (p.kind !== 'solid' && p.kind !== 'barrier') this.flagRect(p.a + 0.45, p.z - HALF_T, p.b - 0.45, p.z + HALF_T, GLASS, true);
+      for (const p of this.vPieces) if (p.kind !== 'solid' && p.kind !== 'barrier') this.flagRect(p.x - HALF_T, p.a + 0.45, p.x + HALF_T, p.b - 0.45, GLASS, true);
       this.group = new THREE.Group();
       this.colliders = [];
       this.textures();
@@ -736,15 +942,22 @@
       this.buildWalls();
       this.buildFurniture();
       this.buildDecor();
+      this.buildExterior();
       this.buildDoors();
+      this.buildVents();
       this.built = true;
     }
 
-    /** Turn the grid into wall pieces: horizontal runs own the corner posts, vertical runs fit between them. */
+    /** Turn the grid into wall pieces: horizontal runs own the corner posts, vertical runs fit between them.
+        A run is a stretch of one kind of wall (solid / window / glass / barrier) at one height. */
     planWalls() {
+      const key = (a, b) => (isWall(a, b) ? edgeKind(a, b) + '|' + (Math.max(chH(a), chH(b)) + 0.06) + '|' + (a === 'S' || b === 'S' ? SPORT_Y : 0) : null);
+      const unkey = (k) => { const p = k.split('|'); return { kind: p[0], top: +p[1], bot: +p[2] }; };
       const openings = this.doors.map((d) => {
         const h = d.side === 'N' || d.side === 'S';
-        return { h, line: h ? (d.z0 + d.z1) / 2 : (d.x0 + d.x1) / 2, a: h ? d.x0 : d.z0, b: h ? d.x1 : d.z1, top: d.kind === 'curtain' ? CURT_TOP : DOOR_TOP, d };
+        const n = { N: [0, -1], S: [0, 1], E: [1, 0], W: [-1, 0] }[d.side];
+        const a = tileCh(colOf(d.cx - n[0]), rowOf(d.cz - n[1])), b = tileCh(colOf(d.cx + n[0]), rowOf(d.cz + n[1]));
+        return { h, line: h ? (d.z0 + d.z1) / 2 : (d.x0 + d.x1) / 2, a: h ? d.x0 : d.z0, b: h ? d.x1 : d.z1, top: d.kind === 'curtain' ? CURT_TOP : DOOR_TOP, wallTop: Math.max(chH(a), chH(b)) + 0.06, d };
       });
       const on = (h, line) => openings.filter((o) => o.h === h && Math.abs(o.line - line) < 0.01);
       /** [a, b] minus the given spans → list of [a, b]. */
@@ -757,40 +970,41 @@
         }
         return out.filter(([p, q]) => q - p > 0.01);
       };
-      const nC = GRID[0].length, nR = GRID.length;
       this.hPieces = []; this.vPieces = [];
       const covered = new Set();   // "c,r" vertices whose 0.4 m post belongs to a horizontal piece
-      // horizontal lines: between rows r-1 and r, at z = tileZ(r) - 2
-      for (let r = R_MIN; r <= R_MIN + nR; r++) {
+      // horizontal lines: between rows r-1 and r, at z = tileZ(r) - T/2
+      for (let r = R_MIN; r <= R_MIN + NROW; r++) {
         const z = tileZ(r) - TILE / 2, ops = on(true, z);
         let c = C_MIN;
-        while (c < C_MIN + nC) {
-          if (!isWall(tileCh(c, r - 1), tileCh(c, r))) { c++; continue; }
-          const c0 = c; while (c < C_MIN + nC && isWall(tileCh(c, r - 1), tileCh(c, r))) c++;
-          const a = tileX(c0) - TILE / 2 - HALF_T, b = tileX(c - 1) + TILE / 2 + HALF_T;
+        while (c < C_MIN + NCOL) {
+          const k = key(tileCh(c, r - 1), tileCh(c, r));
+          if (!k) { c++; continue; }
+          const c0 = c; while (c < C_MIN + NCOL && key(tileCh(c, r - 1), tileCh(c, r)) === k) c++;
+          const a = tileX(c0) - TILE / 2 - HALF_T, b = tileX(c - 1) + TILE / 2 + HALF_T, K = unkey(k);
           for (const [p, q] of cut(a, b, ops.map((o) => [o.a, o.b]))) {
-            this.hPieces.push({ z, a: p, b: q, r });
+            this.hPieces.push(Object.assign({ z, a: p, b: q, r }, K));
             for (let vc = c0; vc <= c; vc++) { const vx = tileX(vc) - TILE / 2; if (p <= vx - HALF_T + 1e-3 && q >= vx + HALF_T - 1e-3) covered.add(vc + ',' + r); }
           }
         }
       }
-      // vertical lines: between columns c-1 and c, at x = tileX(c) - 2
-      for (let c = C_MIN; c <= C_MIN + nC; c++) {
+      // vertical lines: between columns c-1 and c, at x = tileX(c) - T/2
+      for (let c = C_MIN; c <= C_MIN + NCOL; c++) {
         const x = tileX(c) - TILE / 2, ops = on(false, x);
         let r = R_MIN;
-        while (r < R_MIN + nR) {
-          if (!isWall(tileCh(c - 1, r), tileCh(c, r))) { r++; continue; }
-          const r0 = r; while (r < R_MIN + nR && isWall(tileCh(c - 1, r), tileCh(c, r))) r++;
+        while (r < R_MIN + NROW) {
+          const k = key(tileCh(c - 1, r), tileCh(c, r));
+          if (!k) { r++; continue; }
+          const r0 = r; while (r < R_MIN + NROW && key(tileCh(c - 1, r), tileCh(c, r)) === k) r++;
           const vz = (rr) => tileZ(rr) - TILE / 2;
           const a = vz(r0) + (covered.has(c + ',' + r0) ? HALF_T : -HALF_T);
           const b = vz(r) + (covered.has(c + ',' + r) ? -HALF_T : HALF_T);
           const spans = ops.map((o) => [o.a, o.b]);
           for (let rr = r0 + 1; rr < r; rr++) if (covered.has(c + ',' + rr)) spans.push([vz(rr) - HALF_T, vz(rr) + HALF_T]);
-          for (const [p, q] of cut(a, b, spans)) this.vPieces.push({ x, a: p, b: q, c });
+          for (const [p, q] of cut(a, b, spans)) this.vPieces.push(Object.assign({ x, a: p, b: q, c }, unkey(k)));
         }
       }
       this.openings = openings;
-      // footprints for the occupancy grid
+      // footprints for the occupancy grid (glass and invisible barriers block exactly like walls)
       this.solid = [];
       for (const p of this.hPieces) this.solid.push([p.a, p.z - HALF_T, p.b, p.z + HALF_T]);
       for (const p of this.vPieces) this.solid.push([p.x - HALF_T, p.a, p.x + HALF_T, p.b]);
@@ -802,7 +1016,7 @@
         carpet: mk(carpetTex(), { bumpScale: 1.6, roughness: 1 }),
         wood: mk(woodTex(), { bumpScale: 1.1, roughness: 0.45 }),
         pad: mk(padTex(), { bumpScale: 4.0, roughness: 0.88 }),
-        outside: new THREE.MeshStandardMaterial({ color: 0x4a5058, roughness: 1, side: THREE.DoubleSide }),
+        paving: null,
         wall: mk(plasterTex(), { bumpScale: 0.6, roughness: 0.95 }),
         base: mk(rubberTex(), { roughness: 0.75 }),
         frame: new THREE.MeshStandardMaterial({ color: 0x8c9096, roughness: 0.6, metalness: 0, side: THREE.DoubleSide }),
@@ -814,84 +1028,157 @@
         board: new THREE.MeshStandardMaterial({ map: boardAtlas(), roughness: 0.25, metalness: 0.05 }),
         exitSign: new THREE.MeshBasicMaterial({ map: exitSignTex(), color: 0x6a6a6a }),
         door: new THREE.MeshStandardMaterial({ map: doorTex('wood'), roughness: 0.6, emissive: 0x2a1a0c, emissiveIntensity: 0.06 }),
-        exitDoor: new THREE.MeshStandardMaterial({ map: doorTex('exit'), roughness: 0.5, metalness: 0.3, emissive: 0x2a0808, emissiveIntensity: 0.15 }),
+        exitDoor: new THREE.MeshStandardMaterial({ map: glassDoorTex(), transparent: true, depthWrite: false, roughness: 0.08, metalness: 0.3, side: THREE.DoubleSide }),
         plank: new THREE.MeshStandardMaterial({ color: 0x9a7448, roughness: 0.9, emissive: 0x3a2410, emissiveIntensity: 0.08 }),
         curtain: new THREE.MeshStandardMaterial({ map: curtainTex('#8a1020'), roughness: 0.96, side: THREE.DoubleSide, emissive: 0x3a0408, emissiveIntensity: 0.06 }),
         drape: new THREE.MeshStandardMaterial({ map: (() => { const t = curtainTex('#1c1c22'); t.wrapS = THREE.RepeatWrapping; t.repeat.set(5, 1); return t; })(), roughness: 1, side: THREE.DoubleSide }),
         gold: new THREE.MeshStandardMaterial({ color: 0xd8b04a, roughness: 0.35, metalness: 0.8, emissive: 0x6a4a10, emissiveIntensity: 0.1 }),
-        outsideGlow: new THREE.MeshBasicMaterial({ map: outsideTex() }),
         mirror: new THREE.MeshStandardMaterial({ color: 0x9aa6b4, roughness: 0.05, metalness: 0.9, emissive: 0x10161e, emissiveIntensity: 0.3 }),
       };
+      // outside: lit only by a faint moonlight baked into the emissive (no real light reaches through walls)
+      const MOON = 0x6a7aa0;
+      const ext = (t, o) => new THREE.MeshStandardMaterial(Object.assign({ map: t.map || t, bumpMap: t.bump || null, emissiveMap: t.map || t, emissive: MOON, emissiveIntensity: 0.32, roughness: 0.9, metalness: 0, side: THREE.DoubleSide, fog: false }, o));
+      const M = this.mats;
+      M.paving = ext(pavingTex(), { bumpScale: 1.2 });
+      M.grass = ext(grassTex(), { emissiveIntensity: 0.22 });
+      M.brick = ext(brickTex(), { bumpScale: 1.4 });
+      M.timber = ext(timberTex(), { bumpScale: 1.0, emissiveIntensity: 0.4 });
+      M.roof = ext(roofTex(), { bumpScale: 1.0, roughness: 0.6, metalness: 0.3, emissiveIntensity: 0.45 });
+      M.glazing = ext(glazingTex(), { roughness: 0.15, metalness: 0.4, emissiveIntensity: 0.55 });
+      M.steel = new THREE.MeshStandardMaterial({ color: 0xa9bccb, roughness: 0.45, metalness: 0.4, emissive: MOON, emissiveIntensity: 0.18, side: THREE.DoubleSide, fog: false });
+      M.fascia = new THREE.MeshStandardMaterial({ color: 0xc8ccd0, roughness: 0.6, emissive: MOON, emissiveIntensity: 0.2, side: THREE.DoubleSide, fog: false });
+      M.extDark = new THREE.MeshStandardMaterial({ color: 0x1b2026, roughness: 0.8, emissive: MOON, emissiveIntensity: 0.06, side: THREE.DoubleSide, fog: false });
+      M.extFurn = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, emissive: 0x8a9ac8, emissiveIntensity: 0.32, fog: false });
+      M.extFurn.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n#ifdef USE_COLOR\ntotalEmissiveRadiance *= vColor.rgb;\n#endif'); };
+      M.welcome = new THREE.MeshStandardMaterial({ map: welcomeTex(), transparent: true, alphaTest: 0.35, emissive: 0x52ff2a, emissiveIntensity: 0.4, roughness: 0.5, side: THREE.DoubleSide, fog: false });
+      M.welcome.emissiveMap = M.welcome.map;
+      M.lamp = new THREE.MeshStandardMaterial({ color: 0x202020, emissive: 0xffd9a8, emissiveIntensity: 0.25, fog: false });
+      M.canopyGlass = new THREE.MeshStandardMaterial({ color: 0x8fa8bc, transparent: true, opacity: 0.28, roughness: 0.08, metalness: 0.5, emissive: MOON, emissiveIntensity: 0.12, side: THREE.DoubleSide, depthWrite: false, fog: false });
+      // dark, glossy glass: a torch makes a small hard glint on it instead of lighting it up like a wall
+      M.glass = new THREE.MeshStandardMaterial({ color: 0x0c1218, transparent: true, opacity: 0.22, roughness: 0.06, metalness: 0.1, side: THREE.DoubleSide, depthWrite: false });
+      M.court = new THREE.MeshStandardMaterial({ map: courtTex(), transparent: true, depthWrite: false, roughness: 0.4, polygonOffset: true, polygonOffsetFactor: -2 });
+      M.upper = new THREE.MeshStandardMaterial({ color: 0x141418, roughness: 1, side: THREE.DoubleSide });
+      // unfogged, so a torch pointed 20 m up still finds the roof steel in the dark
+      M.truss = new THREE.MeshStandardMaterial({ color: 0x9aa0a8, roughness: 0.55, metalness: 0.35, fog: false });
+      M.vent = new THREE.MeshStandardMaterial({ color: 0x9aa1a8, roughness: 0.35, metalness: 0.75, side: THREE.DoubleSide });
+      M.ventDark = new THREE.MeshStandardMaterial({ color: 0x050506, roughness: 1 });
+      M.sky = new THREE.MeshBasicMaterial({ map: skyTex(), side: THREE.BackSide, fog: false, depthWrite: false, depthTest: false });
       this.signNames = [];
     }
 
-    /* ---- floors (one quad per tile, world-space UVs per material) and one continuous ceiling ---- */
+    /* ---- floors (one quad per tile, world-space UVs per material), per-room ceilings, the Sports Hall pit,
+            the grounds outside and the night sky ---- */
     buildFloors() {
-      const tile = { carpet: 2, wood: 2, pad: 2, outside: 2 };
+      const tile = { carpet: 2, wood: 2, pad: 2, paving: 2.4, grass: 4 };
       const qbs = {};
-      const add = (mat, x0, z0, x1, z1) => {
-        const qb = qbs[mat] || (qbs[mat] = new QuadBuilder()), t = tile[mat];
-        qb.quad([x0, 0, z0], [x1, 0, z0], [x1, 0, z1], [x0, 0, z1], [0, 1, 0], [x0 / t, -z0 / t], [x1 / t, -z0 / t], [x1 / t, -z1 / t], [x0 / t, -z1 / t]);
+      const add = (mat, x0, z0, x1, z1, y = 0) => {
+        const qb = qbs[mat] || (qbs[mat] = new QuadBuilder()), t = tile[mat] || 2;
+        qb.quad([x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1], [0, 1, 0], [x0 / t, -z0 / t], [x1 / t, -z0 / t], [x1 / t, -z1 / t], [x0 / t, -z1 / t]);
       };
-      for (let r = R_MIN; r < R_MIN + GRID.length; r++) for (let c = C_MIN; c < C_MIN + GRID[0].length; c++) {
-        const ch = tileCh(c, r); if (ch === '.') continue;
-        const x = tileX(c), z = tileZ(r);
-        add(LEGEND[ch][3] || 'carpet', x - TILE / 2, z - TILE / 2, x + TILE / 2, z + TILE / 2);
+      const ceils = { ceil: new QuadBuilder(), upper: new QuadBuilder() };
+      const lid = (key, x0, z0, x1, z1, y) => { const t = 2.4; ceils[key].quad([x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1], [0, -1, 0], [x0 / t, z0 / t], [x1 / t, z0 / t], [x1 / t, z1 / t], [x0 / t, z1 / t]); };
+      let sx0 = 1e9, sz0 = 1e9, sx1 = -1e9, sz1 = -1e9;
+      for (let r = R_MIN - 1; r <= R_MIN + NROW; r++) for (let c = C_MIN - 1; c <= C_MIN + NCOL; c++) {
+        const ch = tileCh(c, r), x = tileX(c), z = tileZ(r);
+        const x0 = x - TILE / 2, x1 = x + TILE / 2, z0 = z - TILE / 2, z1 = z + TILE / 2;
+        if (isOut(ch)) { add(ch === 'p' ? 'paving' : 'grass', x0, z0, x1, z1, -0.01); continue; }
+        if (ch === 'S') { sx0 = Math.min(sx0, x0); sz0 = Math.min(sz0, z0); sx1 = Math.max(sx1, x1); sz1 = Math.max(sz1, z1); add('wood', x0, z0, x1, z1, SPORT_Y); lid('upper', x0, z0, x1, z1, WALL_H); continue; }
+        add(LEGEND[ch][3] || 'carpet', x0, z0, x1, z1);
+        if (ch === 'X') continue;                                   // the porch is open to the sky (the canopy covers it)
+        const h = chH(ch); lid(h > WALL_H ? 'upper' : 'ceil', x0, z0, x1, z1, h);
       }
-      for (const k in qbs) { const m = new THREE.Mesh(qbs[k].build(), this.mats[k]); m.matrixAutoUpdate = false; m.frustumCulled = false; this.group.add(m); }
-      // the ceiling: one solid sheet over the whole floor plan, so the void can never show indoors
-      const x0 = tileX(C_MIN) - TILE / 2 - 1, x1 = tileX(C_MIN + GRID[0].length - 1) + TILE / 2 + 1;
-      const z0 = tileZ(R_MIN) - TILE / 2 - 1, z1 = tileZ(R_MIN + GRID.length - 1) + TILE / 2 + 1, y = WALL_H, t = 2.4;
-      const qb = new QuadBuilder();
-      qb.quad([x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1], [0, -1, 0], [x0 / t, z0 / t], [x1 / t, z0 / t], [x1 / t, z1 / t], [x0 / t, z1 / t]);
-      const ceil = new THREE.Mesh(qb.build(), this.mats.ceil); ceil.matrixAutoUpdate = false; ceil.frustumCulled = false; this.group.add(ceil);
+      // grass out to the horizon, around the tile grid
+      const gx0 = tileX(C_MIN - 1) - TILE / 2, gx1 = tileX(C_MIN + NCOL) + TILE / 2, gz0 = tileZ(R_MIN - 1) - TILE / 2, gz1 = tileZ(R_MIN + NROW) + TILE / 2, F = 260;
+      add('grass', gx0 - F, gz0 - F, gx1 + F, gz0, -0.01); add('grass', gx0 - F, gz1, gx1 + F, gz1 + F, -0.01);
+      add('grass', gx0 - F, gz0, gx0, gz1, -0.01); add('grass', gx1, gz0, gx1 + F, gz1, -0.01);
+      const mesh = (geo, mat) => { const m = new THREE.Mesh(geo, mat); m.matrixAutoUpdate = false; m.frustumCulled = false; this.group.add(m); return m; };
+      for (const k in qbs) mesh(qbs[k].build(), this.mats[k]);
+      for (const k in ceils) mesh(ceils[k].build(), this.mats[k]);
+      // the Sports Hall court markings, 10 m down
+      const court = new THREE.PlaneGeometry(sx1 - sx0 - 2 * HALF_T, sz1 - sz0 - 2 * HALF_T); court.rotateX(-Math.PI / 2); court.translate((sx0 + sx1) / 2, SPORT_Y + 0.01, (sz0 + sz1) / 2);
+      mesh(court, this.mats.court).renderOrder = 1;
+      this.sports = { x0: sx0 + HALF_T, z0: sz0 + HALF_T, x1: sx1 - HALF_T, z1: sz1 - HALF_T, y: SPORT_Y };
+      // the night sky: a dome that follows the camera, drawn first, behind everything
+      const sky = new THREE.Mesh(new THREE.SphereGeometry(200, 32, 16), this.mats.sky);
+      sky.renderOrder = -10; sky.frustumCulled = false;
+      sky.onBeforeRender = (r, sc, cam) => { sky.position.copy(cam.position); sky.position.y = Math.max(0, cam.position.y) - 6; sky.updateMatrixWorld(); };
+      this.group.add(sky); this.sky = sky;
     }
 
-    /* ---- walls: solid boxes (runs, posts, lintels) + rubber skirting + door frames ---- */
+    /* ---- walls: solid boxes (runs, posts, lintels), window bands, glass walls, rubber skirting, door frames,
+            brick outside, dark paint high up in the tall rooms ---- */
     buildWalls() {
       const unit = new THREE.BoxGeometry(1, 1, 1);
       const parts = { wall: [], base: [], frame: [] };
-      const box = (key, x0, y0, z0, x1, y1, z1) => parts[key].push({ geo: unit, matrix: U.mat((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, 0, 0, 0, x1 - x0, y1 - y0, z1 - z0) });
+      const box = (key, x0, y0, z0, x1, y1, z1) => { if (x1 - x0 > 1e-3 && y1 - y0 > 1e-3 && z1 - z0 > 1e-3) parts[key].push({ geo: unit, matrix: U.mat((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, 0, 0, 0, x1 - x0, y1 - y0, z1 - z0) }); };
+      const quads = { brick: new QuadBuilder(), upper: new QuadBuilder(), glass: new QuadBuilder() };
+      /** a vertical quad on a wall face: along = [a, b] on the run axis, y0..y1, at `off` across, facing n */
+      const faceQuad = (key, axis, off, a, b, y0, y1, n, su = 2, sv = 1) => {
+        const P = (t, y) => (axis === 'z' ? [t, y, off] : [off, y, t]), nrm = axis === 'z' ? [0, 0, n] : [n, 0, 0];
+        quads[key].quad(P(a, y0), P(b, y0), P(b, y1), P(a, y1), nrm, [a / su, y0 / sv], [b / su, y0 / sv], [b / su, y1 / sv], [a / su, y1 / sv]);
+      };
       this.wallRuns = [];
       const SK = 0.15, SKD = 0.014;   // skirting height & depth
-      // horizontal pieces (constant z)
-      for (const p of this.hPieces) {
-        box('wall', p.a, 0, p.z - HALF_T, p.b, WALL_TOP, p.z + HALF_T);
+      const MUL = 2.5;                // window mullion spacing
+      /** one wall piece of any kind; axis 'z' = runs along x at constant z (p.z), 'x' = along z at constant x (p.x) */
+      const piece = (p, axis) => {
+        const line = axis === 'z' ? p.z : p.x;
+        const B = (a, b, y0, y1, key = 'wall', d = HALF_T) => (axis === 'z' ? box(key, a, y0, line - d, b, y1, line + d) : box(key, line - d, y0, a, line + d, y1, b));
+        if (p.kind === 'barrier') return;
+        if (p.kind === 'solid') B(p.a, p.b, p.bot, p.top);
+        else {
+          // end posts stay solid; the band between them is glass, split by slim steel mullions
+          const ea = p.a + 0.45, eb = p.b - 0.45, glassFull = p.kind === 'glass', over = p.kind === 'overlook';
+          const g0 = glassFull ? 0 : over ? OSILL : SILL, g1 = glassFull ? WALL_H : over ? OHEAD : HEAD;
+          B(p.a, ea, p.bot, p.top); B(eb, p.b, p.bot, p.top);
+          if (!glassFull) { B(ea, eb, p.bot, g0); B(ea, eb, g1, p.top); }
+          else B(ea, eb, WALL_H, p.top);
+          const n = Math.max(1, Math.round((eb - ea) / MUL));
+          for (let k = 0; k <= n; k++) { const t = ea + ((eb - ea) * k) / n; B(t - 0.05, t + 0.05, g0, g1, 'frame', 0.09); }
+          B(ea, eb, g0 - 0.06, g0 + 0.04, 'frame', glassFull ? 0.14 : 0.26);   // sill / bottom rail
+          B(ea, eb, g1 - 0.06, g1, 'frame', 0.12);                             // head
+          faceQuad('glass', axis, line, ea, eb, g0, g1, 1);
+        }
+        // the two faces: skirting, posters/vents bookkeeping, brick outside, dark paint up high
         for (const s of [-1, 1]) {
-          const fz = p.z + s * HALF_T, rr = s < 0 ? p.r - 1 : p.r;
-          for (let c = colOf(p.a + 1e-3); c <= colOf(p.b - 1e-3); c++) {
-            if (tileCh(c, rr) === '.') continue;
-            const a = Math.max(p.a, tileX(c) - TILE / 2 - HALF_T), b = Math.min(p.b, tileX(c) + TILE / 2 + HALF_T);
+          const f = line + s * HALF_T;
+          const tiles = [];
+          if (axis === 'z') { const rr = s < 0 ? p.r - 1 : p.r; for (let c = colOf(p.a + 1e-3); c <= colOf(p.b - 1e-3); c++) tiles.push([c, rr, Math.max(p.a, tileX(c) - TILE / 2 - HALF_T), Math.min(p.b, tileX(c) + TILE / 2 + HALF_T)]); }
+          else { const cc = s < 0 ? p.c - 1 : p.c; for (let r = rowOf(p.a + 1e-3); r <= rowOf(p.b - 1e-3); r++) tiles.push([cc, r, Math.max(p.a, tileZ(r) - TILE / 2 - HALF_T), Math.min(p.b, tileZ(r) + TILE / 2 + HALF_T)]); }
+          for (const [c, r, a, b] of tiles) {
             if (b - a < 0.15) continue;
-            box('base', a, 0, Math.min(fz, fz + s * SKD), b, SK, Math.max(fz, fz + s * SKD));
-            this.wallRuns.push({ axis: 'z', z: fz, a, b, nx: 0, nz: s });
+            const ch = tileCh(c, r);
+            if (isOut(ch)) {
+              const o = f + s * 0.006;
+              if (p.kind === 'window' || p.kind === 'overlook') {
+                const [w0, w1] = p.kind === 'overlook' ? [OSILL, OHEAD] : [SILL, HEAD];
+                faceQuad('brick', axis, o, a, b, 0, w0, s); faceQuad('brick', axis, o, a, b, w1, p.top, s);
+                if (b > p.b - 0.45) faceQuad('brick', axis, o, Math.max(a, p.b - 0.45), b, w0, w1, s);
+                if (a < p.a + 0.45) faceQuad('brick', axis, o, a, Math.min(b, p.a + 0.45), w0, w1, s);
+              }
+              else if (p.kind === 'solid') faceQuad('brick', axis, o, a, b, 0, p.top, s);
+              continue;
+            }
+            const y0 = ch === 'S' ? SPORT_Y : 0;
+            if (p.kind !== 'glass') { if (axis === 'z') box('base', a, y0, Math.min(f, f + s * SKD), b, y0 + SK, Math.max(f, f + s * SKD)); else box('base', Math.min(f, f + s * SKD), y0, a, Math.max(f, f + s * SKD), y0 + SK + 0.002, b); }
+            const h = chH(ch);
+            if (h >= 8) faceQuad('upper', axis, f + s * 0.006, a, b, 4.6, h, s, 2, 2);
+            if (ch !== 'S' && ch !== 'X') this.wallRuns.push(axis === 'z' ? { axis: 'z', z: f, a, b, nx: 0, nz: s, kind: p.kind, ch } : { axis: 'x', x: f, a, b, nx: s, nz: 0, kind: p.kind, ch });
           }
         }
-      }
-      // vertical pieces (constant x)
-      for (const p of this.vPieces) {
-        box('wall', p.x - HALF_T, 0, p.a, p.x + HALF_T, WALL_TOP, p.b);
-        for (const s of [-1, 1]) {
-          const fx = p.x + s * HALF_T, cc = s < 0 ? p.c - 1 : p.c;
-          for (let r = rowOf(p.a + 1e-3); r <= rowOf(p.b - 1e-3); r++) {
-            if (tileCh(cc, r) === '.') continue;
-            const a = Math.max(p.a, tileZ(r) - TILE / 2 - HALF_T), b = Math.min(p.b, tileZ(r) + TILE / 2 + HALF_T);
-            if (b - a < 0.15) continue;
-            box('base', Math.min(fx, fx + s * SKD), 0, a, Math.max(fx, fx + s * SKD), SK + 0.002, b);
-            this.wallRuns.push({ axis: 'x', x: fx, a, b, nx: s, nz: 0 });
-          }
-        }
-      }
+      };
+      for (const p of this.hPieces) piece(p, 'z');
+      for (const p of this.vPieces) piece(p, 'x');
       // lintels over every opening + a painted steel frame around it
       const FW = 0.1, FD = HALF_T + 0.03;
       for (const o of this.openings) {
         const top = o.top;
         if (o.h) {
-          box('wall', o.a, top, o.line - HALF_T, o.b, WALL_TOP, o.line + HALF_T);
+          box('wall', o.a, top, o.line - HALF_T, o.b, o.wallTop, o.line + HALF_T);
           for (const e of [o.a, o.b]) box('frame', e - FW / 2, 0, o.line - FD, e + FW / 2, top - 0.08, o.line + FD);
           box('frame', o.a - FW / 2, top - 0.08, o.line - FD, o.b + FW / 2, top + 0.05, o.line + FD);
         } else {
-          box('wall', o.line - HALF_T, top, o.a, o.line + HALF_T, WALL_TOP, o.b);
+          box('wall', o.line - HALF_T, top, o.a, o.line + HALF_T, o.wallTop, o.b);
           for (const e of [o.a, o.b]) box('frame', o.line - FD, 0, e - FW / 2, o.line + FD, top - 0.08, e + FW / 2);
           box('frame', o.line - FD, top - 0.08, o.a - FW / 2, o.line + FD, top + 0.05, o.b + FW / 2);
         }
@@ -907,14 +1194,16 @@
         }
         UVa.needsUpdate = true;
       };
+      const mesh = (geo, mat) => { const m = new THREE.Mesh(geo, mat); m.matrixAutoUpdate = false; m.frustumCulled = false; this.group.add(m); return m; };
       const out = {};
       for (const key of ['wall', 'base', 'frame']) {
         const geo = U.mergeGeos(parts[key], false);
         worldUV(geo, key === 'base' ? 1 : 4, key === 'base' ? 1 : WALL_H);
-        const m = new THREE.Mesh(geo, this.mats[key]);
-        m.matrixAutoUpdate = false; m.frustumCulled = false;
-        this.group.add(m); out[key] = m;
+        out[key] = mesh(geo, this.mats[key]);
       }
+      mesh(quads.brick.build(), this.mats.brick);
+      mesh(quads.upper.build(), this.mats.upper);
+      const gl = mesh(quads.glass.build(), this.mats.glass); gl.renderOrder = 2;
       this.wallMesh = out.wall;
     }
 
@@ -978,13 +1267,14 @@
         const [bx, bz] = F.w(F.W / 2, 0.03);
         this.boards.push({ x: bx, z: bz, ry: F.rot, v: boardVariant });
         const [px, pz] = F.w(F.W / 2, Math.min(3.4, F.D * 0.45));
-        put('projector', px, pz, F.rot, 0, 0, 1.0);
+        put('projector', px, pz, F.rot, 0, 0, 0.8);
         placeL(F, 'teacherDesk', F.W - 1.4, 1.3, Math.PI, 0.8, 0.4);
       };
 
       for (const r of this.rooms) {
         const mainDoor = r.doors.find((d) => !d.link) || r.doors[0];
-        const front = mainDoor ? opp[mainDoor.side] : 'N';
+        let front = mainDoor ? opp[mainDoor.side] : 'N';
+        if (r.id === 'm4' || r.id === 'm5') front = 'W';   // their south wall is all windows onto the plaza
         const F = frame(r, front);
         const big = F.W > 10;
         switch (r.type) {
@@ -1026,75 +1316,200 @@
             break;
           }
           case 'office': {
-            const G = frame(r, 'N');   // u: west→east (0…11.6), v: north→south (0…15.6)
-            for (let k = 0; k < 6; k++) placeL(G, 'filing', 1.2 + k * 0.55, 0.4, Math.PI, 0.24, 0.31);
-            placeL(G, 'counter', 8.2, 2.4, 0, 1.5, 0.35);
-            placeL(G, 'officeDesk', 2.6, 11.0, 0, 0.8, 0.5);
-            placeL(G, 'officeDesk', 7.0, 13.4, 0, 0.8, 0.5);
-            placeL(G, 'officeDesk', 3.2, 1.9, Math.PI, 0.8, 0.5);
-            placeL(G, 'cooler', 11.1, 0.5, 0, 0.18, 0.18);
-            placeL(G, 'bin', 10.9, 15.1, 0, 0.2, 0.2);
-            placeL(G, 'stacked', 0.5, 15.0, 0, 0.25, 0.25);
+            const G = frame(r, 'N');   // u: west→east, v: north→south (9.6 × 9.6); the N–S aisle to the EXIT stays clear
+            for (let k = 0; k < 4; k++) placeL(G, 'filing', 0.6 + k * 0.55, 0.4, Math.PI, 0.24, 0.31);
+            placeL(G, 'counter', 7.6, 2.2, 0, 1.5, 0.35);
+            placeL(G, 'officeDesk', 1.8, 4.6, 0, 0.8, 0.5);
+            placeL(G, 'officeDesk', 7.8, 5.6, 0, 0.8, 0.5);
+            placeL(G, 'officeDesk', 1.8, 7.8, Math.PI, 0.8, 0.5);
+            placeL(G, 'cooler', 9.1, 0.5, 0, 0.18, 0.18);
+            placeL(G, 'bin', 9.1, 9.1, 0, 0.2, 0.2);
+            placeL(G, 'stacked', 0.5, 9.1, 0, 0.25, 0.25);
             break;
           }
           case 'food': {
-            const G = frame(r, 'N');   // u: x from 2.2, v: z from -1.8
-            for (const u of [4.0, 8.3, 12.6]) for (const v of [2.4, 5.6, 8.8, 12.0]) placeL(G, 'canteen', u, v, 0, 1.2, 0.8);
-            put('serving', r.x1 - 0.45, (r.z0 + r.z1) / 2, Math.PI / 2, 2.0, 0.45);
+            // 5 × 5 long canteen tables with plenty of room to loop between them, the serving line on the east wall
+            const G = frame(r, 'N');
+            for (let a = 0; a < 5; a++) for (let b = 0; b < 5; b++) placeL(G, 'canteenLong', 4.6 + a * 7.0, 3.2 + b * 4.55, 0, 2.1, 1.0);
+            put('serving', r.x1 - 0.45, (r.z0 + r.z1) / 2 - 3.5, Math.PI / 2, 2.0, 0.45);
+            put('serving', r.x1 - 0.45, (r.z0 + r.z1) / 2 + 3.5, Math.PI / 2, 2.0, 0.45);
             put('bin', r.x1 - 0.4, r.z0 + 0.4, 0, 0.2, 0.2); put('bin', r.x1 - 0.4, r.z1 - 0.4, 0, 0.2, 0.2);
             put('cooler', r.x1 - 0.4, r.z0 + 1.4, 0, 0.18, 0.18);
             break;
           }
           case 'hall': {
-            // long canteen tables in rows either side of a central aisle (z ≈ 22) that runs to the stage
-            for (const x of [5.2, 9.4, 13.6]) for (const z of [16.8, 19.5, 24.5, 27.2]) placeL(frame(r, 'N'), 'canteen', x - r.x0, z - r.z0, 0, 1.2, 0.8);
-            put('stage', r.x1 - 1.5, 22, 0, 1.5, 6.0);
-            put('piano', 17.0, r.z0 + 0.6, Math.PI, 0.75, 0.45);
+            // long canteen tables in two blocks either side of a 4 m central aisle that runs to the stage
+            const G = frame(r, 'N'), cz = (r.z0 + r.z1) / 2 - r.z0;
+            for (let a = 0; a < 5; a++) for (const dv of [-11.8, -7.6, -3.4, 3.4, 7.6, 11.8]) placeL(G, 'canteenLong', 4.6 + a * 7.6, cz + dv, 0, 2.1, 1.0);
+            put('stage', r.x1 - 2.25, (r.z0 + r.z1) / 2, 0, 2.25, 8.0);
+            put('piano', r.x1 - 6.2, r.z0 + 0.6, Math.PI, 0.75, 0.45);
             put('stacked', r.x1 - 0.4, r.z0 + 0.6, 0, 0.25, 0.25); put('stacked', r.x1 - 0.4, r.z1 - 0.5, 0, 0.25, 0.25);
-            put('speaker', r.x1 - 0.4, 15.6, -Math.PI / 2, 0.25, 0.2); put('speaker', r.x1 - 0.4, 28.6, -Math.PI / 2, 0.25, 0.2);
+            put('speaker', r.x1 - 5.0, (r.z0 + r.z1) / 2 - 8.6, -Math.PI / 2, 0.25, 0.2); put('speaker', r.x1 - 5.0, (r.z0 + r.z1) / 2 + 8.6, -Math.PI / 2, 0.25, 0.2);
             break;
           }
           case 'dance': {
-            put('barre', r.x1 - 0.2, (r.z0 + r.z1) / 2, Math.PI / 2, 3, 0.1);
+            put('barre', r.x1 - 0.2, (r.z0 + r.z1) / 2 - 3.2, Math.PI / 2, 3, 0.1); put('barre', r.x1 - 0.2, (r.z0 + r.z1) / 2 + 3.2, Math.PI / 2, 3, 0.1);
             put('stacked', r.x0 + 0.5, r.z1 - 0.5, 0, 0.25, 0.25); put('stacked', r.x0 + 1.2, r.z1 - 0.5, 0, 0.25, 0.25);
             put('speaker', r.x1 - 0.4, r.z1 - 0.4, -Math.PI / 2, 0.25, 0.2);
-            put('speaker', r.x0 + 0.4, r.z0 + 3.2, Math.PI / 2, 0.25, 0.2);
+            put('speaker', r.x0 + 0.4, r.z0 + 4.2, Math.PI / 2, 0.25, 0.2);
+            for (let k = 0; k < 3; k++) put('rig', r.x0 + 6 + k * 6.5, (r.z0 + r.z1) / 2, Math.PI / 2, 0, 0, 4.1);   // high lighting bars
             break;
           }
           case 'drama': {
             classroomBasics(F, 3);
             for (let k = 0; k < 3; k++) placeL(F, 'stacked', 0.6, F.D - 1.0 - k * 0.8, 0, 0.25, 0.25);
-            put('rig', (r.x0 + r.x1) / 2, r.z0 + 3.5, 0, 0, 0, 1.0); put('rig', (r.x0 + r.x1) / 2, r.z0 + 7.5, 0, 0, 0, 1.0);
-            for (let a = 0; a < 4; a++) placeL(F, 'chair', F.W * 0.3 + a * 1.4, F.D * 0.62, Math.PI * 0.05 * (a - 1.5), 0.25, 0.25);
+            for (let k = 0; k < 3; k++) put('rig', (r.x0 + r.x1) / 2, r.z0 + 3.5 + k * 4, 0, 0, 0, 4.1);    // stage lighting up at ~7 m
+            for (let a = 0; a < 5; a++) placeL(F, 'chair', F.W * 0.25 + a * 1.4, F.D * 0.62, Math.PI * 0.05 * (a - 2), 0.25, 0.25);
             break;
           }
           case 'seating': {
-            for (const x of [-19.4, -14.6]) put('sofa', x, r.z1 - 0.5, 0, 0.95, 0.45);
-            put('beanbag', r.x0 + 0.9, r.z0 + 2.4, 0, 0.4, 0.4); put('beanbag', r.x0 + 1.1, r.z0 + 4.0, 0, 0.4, 0.4); put('beanbag', r.x1 - 1.0, r.z0 + 2.6, 0, 0.4, 0.4);
-            put('table4', -17.0, (r.z0 + r.z1) / 2 - 0.6, Math.PI / 2, 0.75, 0.95);
+            for (const k of [0.25, 0.62]) put('sofa', r.x0 + (r.x1 - r.x0) * k, r.z1 - 0.5, 0, 0.95, 0.45);
+            put('beanbag', r.x0 + 0.9, r.z0 + 3.4, 0, 0.4, 0.4); put('beanbag', r.x0 + 1.1, r.z0 + 5.2, 0, 0.4, 0.4); put('beanbag', r.x1 - 1.0, r.z0 + 3.6, 0, 0.4, 0.4);
+            put('table4', (r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2 + 0.4, Math.PI / 2, 0.75, 0.95);
             break;
           }
-          case 'store': {
-            for (let k = 0; k < 4; k++) put('filing', r.x0 + 0.5 + k * 0.55, r.z1 - 0.35, 0, 0.24, 0.31);
-            put('stacked', r.x1 - 0.5, r.z1 - 0.5, 0, 0.25, 0.25); put('stacked', r.x1 - 1.2, r.z1 - 0.5, 0, 0.25, 0.25);
-            put('bin', r.x1 - 0.4, r.z0 + 0.4, 0, 0.2, 0.2);
+          case 'corr': {
+            if (r.id !== 'spine') break;
+            // a few benches looking out through the glass corridor
+            for (const row of [6, 8, 10]) put('bench', r.x1 - 0.55, tileZ(row), -Math.PI / 2, 0.9, 0.3);
             break;
           }
         }
       }
+      // the Sports Hall (look only): hoops on both end walls, wall bars, benches, mats
+      const sp = this.sports;
+      if (sp) {
+        const cz = (sp.z0 + sp.z1) / 2, cx = (sp.x0 + sp.x1) / 2;
+        put('hoop', sp.x0, cz, Math.PI / 2, 0, 0, SPORT_Y); put('hoop', sp.x1, cz, -Math.PI / 2, 0, 0, SPORT_Y);
+        for (let k = 0; k < 6; k++) put('wallBars', sp.x0 + 6 + k * 1.1, sp.z0 + 0.1, 0, 0, 0, SPORT_Y);
+        for (let k = 0; k < 3; k++) put('gymBench', cx - 8 + k * 8, sp.z1 - 0.6, 0, 0, 0, SPORT_Y);
+        put('mats', sp.x1 - 3, sp.z0 + 1.5, 0.2, 0, 0, SPORT_Y); put('mats', cx + 4, sp.z0 + 1.2, -0.1, 0, 0, SPORT_Y);
+      }
+      this.buildGrounds(put);
       // build the InstancedMeshes
       this.geos = {};
       for (const key in this.inst) {
         const name = key.split('|')[0];
         const geo = this.geos[name] || (this.geos[name] = MODELS[name]());
         const list = this.inst[key];
-        const mesh = new THREE.InstancedMesh(geo, name === 'monitorGlow' ? this.mats.screen : this.mats.furn, list.length);
+        const mat = name === 'monitorGlow' ? this.mats.screen : EXT_MODELS.has(name) ? this.mats.extFurn : this.mats.furn;
+        const mesh = new THREE.InstancedMesh(geo, mat, list.length);
         list.forEach((m, i) => mesh.setMatrixAt(i, m));
         mesh.instanceMatrix.needsUpdate = true;
         mesh.computeBoundingSphere();
         mesh.matrixAutoUpdate = false;
         this.group.add(mesh);
       }
+    }
+
+    /* ---- the grounds: the Highlands plaza (trees in square guards, hedges, picnic tables) and the glass corridor's courtyard ---- */
+    buildGrounds(put) {
+      const ed = this.doors.find((d) => d.kind === 'exit'), ex = ed.cx, fz = ed.z1;
+      for (const s of [-1, 1]) {
+        for (const dz of [6, 12.5, 19]) put('tree', ex + s * 8.5, fz + dz, dz * 0.7);
+        for (const dz of [9.5, 17]) put('tree', ex + s * 16, fz + dz, dz);
+      }
+      put('picnic', ex - 14.2, fz + 3.0, 0.05); put('picnic', ex - 17.6, fz + 5.4, 0.35); put('picnic', ex - 12.4, fz + 6.6, -0.2);
+      put('hedge', ex - 19.5, fz + 1.0, 0); put('hedge', ex - 15.3, fz + 1.0, 0); put('hedge', ex + 15.3, fz + 1.0, 0); put('hedge', ex + 17.8, fz + 1.0, 0);
+      put('hedge', -3.5, fz + 12, Math.PI / 2); put('hedge', -3.5, fz + 16.2, Math.PI / 2); put('hedge', ex - 26, fz + 1.0, 0);
+      put('plazaBin', ex - 4.0, fz + 1.0, 0); put('plazaBin', ex + 4.0, fz + 1.0, 0);
+      // the courtyard outside the glass corridor
+      for (const [x, z, a] of [[8.5, -57, 0.3], [21, -46, 1.2], [31, -58, 2], [13, -38.5, 0.7], [27.5, -36.5, 2.5]]) put('tree', x, z, a);
+      put('picnic', 22, -55.5, 0.4); put('picnic', 9, -45.5, -0.3);
+      for (let k = 0; k < 4; k++) put('hedge', 6 + k * 4.2, -61.4, 0);
+      // a few silhouettes out on the fields
+      for (const [x, z, a] of [[-55, -40, 0], [-52, -12, 1], [-58, 30, 2], [-44, 44, 3], [-20, 46, 4], [-56, 6, 5], [42, -40, 0.5], [48, 10, 1.5]]) put('tree', x, z, a);
+    }
+
+    /* ---- the "Welcome to Highlands" entrance: a two-storey facade (the upper floor is only a shell), the peaked
+            glass canopy on tall steel columns, the big green letters, and the wing along the plaza's east side ---- */
+    buildExterior() {
+      const ed = this.doors.find((d) => d.kind === 'exit'), ex = ed.cx, fz = ed.z1;
+      const m5 = this.by.m5, med = this.by.med, sp = this.by.spine;
+      const fx0 = m5.x0 - 2 * HALF_T, fx1 = med.x1 + 2 * HALF_T;   // main facade (faces south)
+      const wx = sp.x0 - 2 * HALF_T, wz1 = tileZ(24) + TILE / 2 + HALF_T;       // east wing (faces west)
+      const Q = {}, BX = {};
+      const qb = (m) => Q[m] || (Q[m] = new QuadBuilder());
+      const unit = new THREE.BoxGeometry(1, 1, 1);
+      const box = (m, x0, y0, z0, x1, y1, z1) => (BX[m] || (BX[m] = [])).push({ geo: unit, matrix: U.mat((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, 0, 0, 0, Math.abs(x1 - x0), Math.abs(y1 - y0), Math.abs(z1 - z0)) });
+      const rbox = (m, x, y, z, rx, ry, rz, sx, sy, sz) => (BX[m] || (BX[m] = [])).push({ geo: unit, matrix: U.mat(x, y, z, rx, ry, rz, sx, sy, sz) });
+      const cyl = (m, x, y, z, r, len, rz = 0, rx = 0) => (BX[m] || (BX[m] = [])).push({ geo: new THREE.CylinderGeometry(r, r * 1.1, len, 12), matrix: U.mat(x, y, z, rx, 0, rz) });
+      /** a vertical rectangle in a facade plane. axis 'z': plane z = f, along x; axis 'x': plane x = f, along z. n = facing sign */
+      const rect = (m, axis, f, a0, a1, y0, y1, n, su = 3, sv = 3) => {
+        const P = (t, y) => (axis === 'z' ? [t, y, f] : [f, y, t]);
+        qb(m).quad(P(a0, y0), P(a1, y0), P(a1, y1), P(a0, y1), axis === 'z' ? [0, 0, n] : [n, 0, 0], [a0 / su, y0 / sv], [a1 / su, y0 / sv], [a1 / su, y1 / sv], [a0 / su, y1 / sv]);
+      };
+      const poly = (m, pts, nrm, uvs) => qb(m).quad(pts[0], pts[1], pts[2], pts[3] || pts[2], nrm, uvs[0], uvs[1], uvs[2], uvs[3] || uvs[2]);
+      const RISE = 0.38;
+      /** one storey-and-a-half facade wing: timber band, dark upper windows, fascia, sloped green roof with skylights & vents */
+      const wing = (axis, f, a0, a1, n, depth, fake) => {
+        const P = (t, y, d) => (axis === 'z' ? [t, y, f + n * d] : [f + n * d, y, t]);
+        const nrm = axis === 'z' ? [0, 0, n] : [n, 0, 0];
+        for (const [b0, b1] of fake) { rect('glazing', axis, f + n * 0.025, b0, b1, 0.45, 2.75, n, 2.4, 2.4); }
+        rect('timber', axis, f + n * 0.03, a0, a1, 3.0, 4.5, n, 2, 2);
+        rect('glazing', axis, f + n * 0.02, a0, a1, 4.5, 7.2, n, 3, 2.7);
+        const fb = (t0, t1, y0, y1, d0, d1) => { const A = P(t0, y0, d0), B = P(t1, y1, d1); box('fascia', A[0], A[1], A[2], B[0], B[1], B[2]); };
+        fb(a0, a1, 7.15, 7.7, -0.1, 0.6);                                  // the eave fascia
+        fb(a0, a1, 4.46, 4.56, 0, 0.12);                                   // a slim cill between the floors
+        const top = 7.7 + (depth + 0.6) * RISE;
+        poly('roof', [P(a0, 7.7, 0.6), P(a1, 7.7, 0.6), P(a1, top, -depth), P(a0, top, -depth)], [0, 1, 0], [[a0 / 4, 0], [a1 / 4, 0], [a1 / 4, (depth + 0.6) / 4], [a0 / 4, (depth + 0.6) / 4]]);
+        for (const t of [a0, a1]) {   // end caps: the side of the upper floor + the roof's gable triangle
+          poly('fascia', [P(t, 4.06, 0.02), P(t, 4.06, -depth), P(t, 7.7, -depth), P(t, 7.7, 0.02)], axis === 'z' ? [1, 0, 0] : [0, 0, 1], [[0, 0], [1, 0], [1, 1], [0, 1]]);
+          poly('fascia', [P(t, 7.7, 0.6), P(t, 7.7, -depth), P(t, top, -depth)], axis === 'z' ? [1, 0, 0] : [0, 0, 1], [[0, 0], [1, 0], [1, 1]]);
+        }
+        poly('fascia', [P(a0, 4.06, -depth), P(a1, 4.06, -depth), P(a1, top, -depth), P(a0, top, -depth)], nrm.map((v) => -v), [[0, 0], [1, 0], [1, 1], [0, 1]]);
+        // skylights along the slope, roof vents up by the ridge
+        const ang = Math.atan(RISE);
+        for (let t = a0 + 2.5; t < a1 - 1.5; t += 5) {
+          const d = 2.2, y = 7.7 + (0.6 + d) * RISE, c = P(t, y + 0.18, -d);
+          rbox('fascia', c[0], c[1], c[2], axis === 'z' ? -n * ang : 0, 0, axis === 'x' ? n * ang : 0, axis === 'z' ? 1.2 : 1.4, 0.36, axis === 'z' ? 1.4 : 1.2);
+          const g = P(t, y + 0.37, -d); rbox('extDark', g[0], g[1], g[2], axis === 'z' ? -n * ang : 0, 0, axis === 'x' ? n * ang : 0, axis === 'z' ? 1.0 : 1.2, 0.02, axis === 'z' ? 1.2 : 1.0);
+        }
+        for (let t = a0 + 6; t < a1 - 2; t += 12) { const d = depth - 1.2, y = 7.7 + (0.6 + d) * RISE, c = P(t, y + 0.5, -d); box('extDark', c[0] - 0.35, c[1] - 0.7, c[2] - 0.35, c[0] + 0.35, c[1] + 0.7, c[2] + 0.35); box('fascia', c[0] - 0.45, c[1] + 0.7, c[2] - 0.45, c[0] + 0.45, c[1] + 0.8, c[2] + 0.45); }
+      };
+      // ground-floor glass: the Office either side of the doors, the Medical Room (Maths 4 & 5 have real windows)
+      const off = this.by.office;
+      wing('z', fz, fx0, fx1, 1, 7, [[off.x0 + 0.1, ed.x0 - 0.3], [ed.x1 + 0.3, off.x1 - 0.1], [med.x0 + 0.2, med.x1 - 0.2]]);
+      const fakeE = []; for (let z = fz + 1.0; z < wz1 - 3; z += 6) fakeE.push([z, z + 4.6]);
+      wing('x', wx, fz, wz1, -1, 4.4, fakeE);
+
+      // the central entrance block: tall glazing, a glazed gable, its own pitched roof
+      const cx0 = ex - 7, cx1 = ex + 7, cz = fz + 0.07;
+      rect('glazing', 'z', cz, cx0, cx1, 4.5, 8.4, 1, 2, 2.1);
+      poly('glazing', [[cx0, 8.4, cz], [cx1, 8.4, cz], [ex, 11.4, cz]], [0, 0, 1], [[cx0 / 2, 4], [cx1 / 2, 4], [ex / 2, 5.4]]);
+      poly('roof', [[cx0 - 0.3, 8.25, cz + 0.4], [ex, 11.55, cz + 0.4], [ex, 11.55, fz - 2.6], [cx0 - 0.3, 8.25, fz - 2.6]], [0, 1, 0], [[0, 0], [2, 0], [2, 1], [0, 1]]);
+      poly('roof', [[cx1 + 0.3, 8.25, cz + 0.4], [ex, 11.55, cz + 0.4], [ex, 11.55, fz - 2.6], [cx1 + 0.3, 8.25, fz - 2.6]], [0, 1, 0], [[0, 0], [2, 0], [2, 1], [0, 1]]);
+      for (const x of [cx0, cx1]) box('fascia', x - 0.12, 4.5, cz - 0.05, x + 0.12, 8.45, cz + 0.12);
+      // the big green "Welcome to Highlands" across the timber band over the doors
+      const sign = new THREE.Mesh(new THREE.PlaneGeometry(13.2, 1.65), this.mats.welcome);
+      sign.position.set(ex, 3.74, fz + 0.06); sign.frustumCulled = false; this.group.add(sign);
+
+      // the peaked glass canopy on four tall, slightly raked, light blue-grey steel columns
+      const e0 = ex - 8.5, e1 = ex + 8.5, ey = 7.0, ry = 10.2, cf = fz + 6.6, slope = (ry - ey) / (ex - e0);
+      for (const s of [-1, 1]) {
+        const ee = s < 0 ? e0 : e1;
+        poly('canopyGlass', [[ee, ey, fz + 0.1], [ex, ry, fz + 0.1], [ex, ry, cf], [ee, ey, cf]], [0, 1, 0], [[0, 0], [1, 0], [1, 1], [0, 1]]);
+        box('steel', ee - 0.14, ey - 0.3, fz + 0.1, ee + 0.14, ey + 0.05, cf + 0.15);                   // eave beam
+        const len = Math.hypot(ex - ee, ry - ey), ang = Math.atan2(ry - ey, ex - ee) * -s;
+        for (let z = fz + 0.4; z <= cf + 0.01; z += (cf - fz - 0.4) / 4) rbox('steel', (ee + ex) / 2, (ey + ry) / 2 - 0.12, z, 0, 0, s < 0 ? Math.atan2(ry - ey, ex - ee) : -Math.atan2(ry - ey, ex - ee), len, 0.22, z > cf - 0.1 ? 0.3 : 0.12);
+        void ang;
+        // columns: the outer pair to the eaves, the inner pair up to the glass
+        cyl('steel', ee + s * -0.2 + s * 0.15, ey / 2, cf - 0.3, 0.17, ey, s * 0.04);
+        const xi = ex + s * 4, yi = ey + (8.5 - 4) * slope;
+        cyl('steel', xi, yi / 2, cf - 0.3, 0.15, yi, -s * 0.03);
+        box('steel', xi - 0.25, 0, cf - 0.55, xi + 0.25, 0.08, cf - 0.05); box('steel', ee - s * 0.05 - 0.25, 0, cf - 0.55, ee - s * 0.05 + 0.25, 0.08, cf - 0.05);
+        // warm lamps under the glass
+        for (const dz of [2.0, 4.6]) { const lx = ex + s * 3.2; box('lamp', lx - 0.3, 6.6, fz + dz - 0.3, lx + 0.3, 6.66, fz + dz + 0.3); box('steel', lx - 0.02, 6.66, fz + dz - 0.02, lx + 0.02, ey + (8.5 - 3.2) * slope, fz + dz + 0.02); }
+      }
+      box('steel', ex - 0.16, ry - 0.2, fz + 0.1, ex + 0.16, ry + 0.12, cf + 0.15);                         // ridge beam
+      // the little peak at the front of the ridge
+      poly('fascia', [[ex - 1.1, ry - 0.2, cf + 0.18], [ex + 1.1, ry - 0.2, cf + 0.18], [ex, ry + 0.9, cf + 0.18]], [0, 0, 1], [[0, 0], [1, 0], [0.5, 1]]);
+      box('steel', ex - 0.9, ry - 0.45, cf + 0.12, ex + 0.9, ry - 0.2, cf + 0.24);
+
+      const mesh = (geo, mat, ro) => { const m = new THREE.Mesh(geo, mat); m.matrixAutoUpdate = false; m.frustumCulled = false; if (ro) m.renderOrder = ro; this.group.add(m); return m; };
+      for (const k in Q) mesh(Q[k].build(), this.mats[k], k === 'canopyGlass' ? 3 : 0);
+      for (const k in BX) mesh(U.mergeGeos(BX[k], false), this.mats[k]);
+      this.entrance = { x: ex, z: fz, lampY: 6.2 };
     }
 
     addCollider(x0, z0, x1, z1) {
@@ -1126,7 +1541,8 @@
         const r = this.roomAt(x + w.nx * 0.5, z + w.nz * 0.5); if (!r) continue;
         if (r.type === 'porch' || r.type === 'store') continue;
         if (r.type !== 'corr' && R() < 0.75) continue;
-        if (r.type === 'corr' && (Math.round(t / 4) % 2) !== 0) continue;   // every other tile along a corridor
+        if (w.kind !== 'solid') continue;
+        if (r.type === 'corr' && (Math.round(t / TILE) % 2) !== 0) continue;   // every other tile along a corridor
         if (nearOpening(x, z) || this.boards.some((b) => Math.hypot(b.x - x, b.z - z) < 1.8)) continue;
         posterAt(x, z, w.nx, w.nz);
       }
@@ -1153,23 +1569,23 @@
       };
       const decor = B.build(mats); decor.children.forEach((m) => { m.frustumCulled = false; }); this.group.add(decor);
 
-      // ceiling light panels (lit in the intro, dead once the power cuts)
+      // ceiling light panels (lit in the intro, dead once the power cuts), at each room's own ceiling height
       const spots = [];
       for (const r of this.rooms) {
         if (r.type === 'porch') continue;
-        const w = r.x1 - r.x0, d = r.z1 - r.z0;
-        const nx = Math.max(1, Math.round(w / 4.5)), nz = Math.max(1, Math.round(d / 4.5));
-        for (let a = 0; a < nx; a++) for (let b = 0; b < nz; b++) spots.push([r.x0 + (w * (a + 0.5)) / nx, r.z0 + (d * (b + 0.5)) / nz]);
+        const w = r.x1 - r.x0, d = r.z1 - r.z0, y = chH(r.ch) - 0.025, big = y > 6;
+        const nx = Math.max(1, Math.round(w / (big ? 7 : 4.5))), nz = Math.max(1, Math.round(d / (big ? 7 : 4.5)));
+        for (let a = 0; a < nx; a++) for (let b = 0; b < nz; b++) spots.push([r.x0 + (w * (a + 0.5)) / nx, y, r.z0 + (d * (b + 0.5)) / nz, big ? 2 : 1]);
       }
       const lp = new THREE.InstancedMesh(new THREE.BoxGeometry(1.2, 0.04, 0.6), this.mats.lightPanel, spots.length);
-      spots.forEach(([x, z], i) => lp.setMatrixAt(i, U.mat(x, WALL_H - 0.025, z)));
-      lp.instanceMatrix.needsUpdate = true; lp.computeBoundingSphere(); lp.matrixAutoUpdate = false;
+      spots.forEach(([x, y, z, k], i) => lp.setMatrixAt(i, U.mat(x, y, z, 0, 0, 0, k, 1, k)));
+      lp.instanceMatrix.needsUpdate = true; lp.computeBoundingSphere(); lp.matrixAutoUpdate = false; lp.frustumCulled = false;
       this.group.add(lp); this.lightPanels = lp;
 
-      // drama rooms: black drapes along the back & side walls
+      // drama rooms: black drapes, floor to ceiling, along the back & side walls
       for (const id of ['d1', 'd2']) {
-        const r = this.by[id];
-        const drape = (x, z, w, ry) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, 3.6), this.mats.drape); m.position.set(x, 1.85, z); m.rotation.y = ry; this.group.add(m); };
+        const r = this.by[id], H = chH(r.ch) - 0.2;
+        const drape = (x, z, w, ry) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, H), this.mats.drape); m.position.set(x, H / 2 + 0.05, z); m.rotation.y = ry; this.group.add(m); };
         drape((r.x0 + r.x1) / 2, r.z1 - 0.06, r.x1 - r.x0 - 0.2, Math.PI);
         drape(id === 'd1' ? r.x0 + 0.06 : r.x1 - 0.06, (r.z0 + r.z1) / 2 + 1, r.z1 - r.z0 - 2.4, id === 'd1' ? Math.PI / 2 : -Math.PI / 2);
       }
@@ -1178,16 +1594,42 @@
       const mirror = new THREE.Mesh(new THREE.PlaneGeometry(dr.z1 - dr.z0 - 1.0, 2.0), this.mats.mirror);
       mirror.position.set(dr.x1 - 0.03, 1.45, (dr.z0 + dr.z1) / 2); mirror.rotation.y = -Math.PI / 2; this.group.add(mirror);
 
-      // red EXIT signs: above the office door (both sides) and over the exit door
+      // the Main Hall: steel pilasters up the long walls and deep roof trusses 20 m up
+      const hr = this.by.hall, HH = chH(hr.ch), TB = [];
+      const unit = new THREE.BoxGeometry(1, 1, 1), tb = (x, y, z, sx, sy, sz, rx = 0, rz = 0) => TB.push({ geo: unit, matrix: U.mat(x, y, z, rx, 0, rz, sx, sy, sz) });
+      const nT = Math.round((hr.x1 - hr.x0) / 7.5);
+      for (let k = 1; k < nT; k++) {
+        const x = hr.x0 + ((hr.x1 - hr.x0) * k) / nT, span = hr.z1 - hr.z0, cz = (hr.z0 + hr.z1) / 2;
+        for (const z of [hr.z0 + 0.25, hr.z1 - 0.25]) tb(x, HH / 2, z, 0.45, HH, 0.5);             // pilasters
+        tb(x, HH - 3.6, cz, 0.3, 0.3, span);                                                       // bottom chord
+        tb(x, HH - 0.6, cz, 0.3, 0.3, span);                                                       // top chord
+        const n = 8;
+        for (let j = 0; j <= n; j++) {
+          const z = hr.z0 + (span * j) / n;
+          tb(x, HH - 2.1, z, 0.16, 3.0, 0.16);                                                    // verticals
+          if (j < n) tb(x, HH - 2.1, z + span / n / 2, 0.12, Math.hypot(3.0, span / n), 0.12, (j % 2 ? 1 : -1) * Math.atan2(span / n, 3.0), 0); // diagonals
+        }
+        // a hanging (dead) lamp per bay
+        tb(x - 3.75, HH - 9, cz, 0.03, 18, 0.03); tb(x - 3.75, HH - 18.1, cz, 0.7, 0.25, 0.7);
+      }
+      // drama/dance: lighting pipes across the top
+      for (const id of ['d1', 'd2', 'dance']) {
+        const r = this.by[id], y = chH(r.ch) - 0.6;
+        for (let k = 1; k < 4; k++) { const z = r.z0 + ((r.z1 - r.z0) * k) / 4; tb((r.x0 + r.x1) / 2, y, z, r.x1 - r.x0, 0.1, 0.1); }
+      }
+      const tm = new THREE.Mesh(U.mergeGeos(TB, false), this.mats.truss); tm.matrixAutoUpdate = false; tm.frustumCulled = false; this.group.add(tm);
+
+      // red EXIT signs: over the Office door (both sides) and over the EXIT doors, inside
       const od = this.doors.find((d) => d.kind === 'office'), ed = this.doors.find((d) => d.kind === 'exit');
       this.exitSigns = [];
-      for (const [x, z, ry] of [[od.x1 + 0.04, od.cz, Math.PI / 2], [ed.x1 + 0.04, ed.cz, Math.PI / 2], [od.x0 - 0.04, od.cz, -Math.PI / 2]]) {
-        const s = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.3), this.mats.exitSign); s.position.set(x, DOOR_TOP + 0.75, z); s.rotation.y = ry; this.group.add(s); this.exitSigns.push(s);
-      }
-      // the moonlit outside, seen through the exit
-      const pr = this.by.porch;
-      const out = new THREE.Mesh(new THREE.PlaneGeometry(pr.z1 - pr.z0, WALL_H), this.mats.outsideGlow);
-      out.position.set(pr.x0 + 0.03, WALL_H / 2, (pr.z0 + pr.z1) / 2); out.rotation.y = Math.PI / 2; this.group.add(out);
+      const NRM = { N: [0, -1], S: [0, 1], E: [1, 0], W: [-1, 0] };
+      const signOn = (d, outside) => {
+        const n = NRM[d.side], k = outside ? 1 : -1, off = HALF_T + 0.04;
+        const s = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.3), this.mats.exitSign);
+        s.position.set(d.cx + n[0] * off * k, DOOR_TOP + 0.75, d.cz + n[1] * off * k); s.rotation.y = Math.atan2(n[0] * k, n[1] * k);
+        this.group.add(s); this.exitSigns.push(s);
+      };
+      signOn(od, true); signOn(od, false); signOn(ed, false);
     }
 
     /* ---- dynamic doors: locked doors, the boarded Office, the EXIT, the Dance Room curtains ---- */
@@ -1257,11 +1699,14 @@
           if (d.kind === 'office') {
             // three boards nailed across the corridor side
             o.boards = [];
-            const bx = d.x1 + 0.1;
+            o.bn = n;
             [[1.75, 0.32], [1.15, -0.28], [0.55, 0.22]].forEach(([y, rot]) => {
-              const b = new THREE.Mesh(boxG, this.mats.plank); b.scale.set(0.05, 0.2, w + 0.5);
-              b.position.set(bx, y, d.cz); b.rotation.x = rot; o.group.add(b); o.boards.push(b);
+              const b = new THREE.Mesh(boxG, this.mats.plank);
+              if (horiz) { b.scale.set(w + 0.5, 0.2, 0.05); b.rotation.z = rot; } else { b.scale.set(0.05, 0.2, w + 0.5); b.rotation.x = rot; }
+              b.userData.rot = rot;
+              o.group.add(b); o.boards.push(b);
             });
+            this.poseBoards(o);
           }
           o.open = 0; o.target = 0;
           o.state = 'locked';
@@ -1272,6 +1717,83 @@
       this.officeDoor = this.doors.find((d) => d.kind === 'office');
       this.exitDoor = this.doors.find((d) => d.kind === 'exit');
       this.curtainDoor = this.doors.find((d) => d.kind === 'curtain');
+    }
+
+    /** the Office boards: nailed flat across the corridor face of the door */
+    poseBoards(o) {
+      const d = o.d, n = o.bn, horiz = n[0] === 0, off = HALF_T + 0.1;
+      o.boards.forEach((b, i) => {
+        b.visible = true; b.userData.fall = 0; b.userData.tip = 0;
+        b.position.set(d.cx + n[0] * off, [1.75, 1.15, 0.55][i], d.cz + n[1] * off);
+        if (horiz) { b.rotation.set(0, 0, b.userData.rot); } else { b.rotation.set(b.userData.rot, 0, 0); }
+      });
+    }
+    /* ---- crawlable air vents: one in every dead-end room (a single way in), ducted to a corridor nearby ---- */
+    buildVents() {
+      const NRM = { N: [0, -1], S: [0, 1], E: [1, 0], W: [-1, 0] };
+      const deg = {};
+      for (const d of this.doors) {
+        const n = NRM[d.side], other = this.roomAt(d.cx + n[0] * 0.7, d.cz + n[1] * 0.7);
+        deg[d.room] = (deg[d.room] || 0) + 1; if (other) deg[other.id] = (deg[other.id] || 0) + 1;
+      }
+      const LOCKABLE = ['med', 's3', 'w2'];   // never a back way into a locked room
+      const nearDoor = (x, z, m) => this.doors.some((d) => x > d.x0 - m && x < d.x1 + m && z > d.z0 - m && z < d.z1 + m);
+      const spotsIn = (room) => {
+        const out = [];
+        for (const w of this.wallRuns) {
+          if (w.kind !== 'solid' || w.b - w.a < 1.6) continue;
+          for (const t of [(w.a + w.b) / 2, w.a + 0.9, w.b - 0.9]) {
+            const x = w.axis === 'x' ? w.x : t, z = w.axis === 'x' ? t : w.z;
+            const r = this.roomAt(x + w.nx * 0.5, z + w.nz * 0.5);
+            if (!r || (room ? r !== room : r.type !== 'corr')) continue;
+            if (nearDoor(x, z, 1.4) || !this.free(x + w.nx * 0.7, z + w.nz * 0.7, 0.35)) continue;
+            out.push({ x, z, nx: w.nx, nz: w.nz, room: r.id, axis: w.axis });
+          }
+        }
+        return out;
+      };
+      const corr = spotsIn(null);
+      this.vents = [];
+      for (const r of this.rooms) {
+        if (['corr', 'porch', 'office', 'hall', 'food'].includes(r.type) || LOCKABLE.includes(r.id) || deg[r.id] !== 1) continue;
+        const d = r.doors[0] || this.doors.find((q) => this.roomAt(q.cx, q.cz) === r);
+        if (d && d.w > 4) continue;   // an open arch is no trap
+        const mine = spotsIn(r).filter((v) => !this.vents.some((u) => Math.hypot(u.x - v.x, u.z - v.z) < 3));
+        if (!mine.length) continue;
+        const dx = d ? d.cx : (r.x0 + r.x1) / 2, dz = d ? d.cz : (r.z0 + r.z1) / 2;
+        mine.sort((p, q) => Math.hypot(q.x - dx, q.z - dz) - Math.hypot(p.x - dx, p.z - dz));   // as far from the door as possible
+        const A = mine[0];
+        const B = corr.filter((v) => Math.hypot(v.x - A.x, v.z - A.z) > 7 && !this.vents.some((u) => Math.hypot(u.x - v.x, u.z - v.z) < 4))
+          .sort((p, q) => Math.hypot(p.x - A.x, p.z - A.z) - Math.hypot(q.x - A.x, q.z - A.z))[0];
+        if (!B) continue;
+        const ia = this.vents.length;
+        this.vents.push(Object.assign({ id: ia, to: ia + 1 }, A), Object.assign({ id: ia + 1, to: ia }, B));
+      }
+      // the grates: a steel frame, angled louvres and a black duct behind
+      const parts = [], dark = [], unit = new THREE.BoxGeometry(1, 1, 1);
+      for (const v of this.vents) {
+        const ry = Math.atan2(v.nx, v.nz), W = 0.9, H = 0.56, y0 = 0.08;
+        const at = (lx, ly, lz, sx, sy, sz, rx = 0) => { const m = new THREE.Matrix4().makeRotationY(ry).multiply(U.mat(lx, ly, lz, rx, 0, 0, sx, sy, sz)); m.setPosition(new THREE.Vector3(lx, ly, lz).applyAxisAngle(new THREE.Vector3(0, 1, 0), ry).add(new THREE.Vector3(v.x, 0, v.z))); return m; };
+        for (const [lx, ly, sx, sy] of [[0, y0, W + 0.1, 0.05], [0, y0 + H, W + 0.1, 0.05], [-W / 2, y0 + H / 2, 0.05, H + 0.05], [W / 2, y0 + H / 2, 0.05, H + 0.05]]) parts.push({ geo: unit, matrix: at(lx, ly, 0.02, sx, sy, 0.04) });
+        for (let k = 1; k < 8; k++) parts.push({ geo: unit, matrix: at(0, y0 + (H * k) / 8, 0.02, W - 0.04, 0.012, 0.05, -0.6) });
+        dark.push({ geo: unit, matrix: at(0, y0 + H / 2, 0.004, W, H, 0.004) });
+        v.ry = ry;
+      }
+      if (parts.length) {
+        const g = new THREE.Mesh(U.mergeGeos(parts, false), this.mats.vent); g.frustumCulled = false; g.matrixAutoUpdate = false; this.group.add(g);
+        const k = new THREE.Mesh(U.mergeGeos(dark, false), this.mats.ventDark); k.frustumCulled = false; k.matrixAutoUpdate = false; this.group.add(k);
+      }
+    }
+    /** where you come out of a vent: just in front of its grate, facing away from the wall */
+    ventExit(v) { return { x: v.x + v.nx * 0.75, z: v.z + v.nz * 0.75, yaw: Math.atan2(v.nx, -v.nz) }; }
+    /** k: 1 = the school's lights on (seen from outside: warm windows, lamps under the canopy), 0 = dark */
+    setOutsideLights(k) {
+      const M = this.mats;
+      M.lamp.emissiveIntensity = 0.15 + k * 2.4;
+      M.welcome.emissiveIntensity = 0.35 + k * 0.55;
+      M.glazing.emissive.setHex(0x6a7aa0).lerp(new THREE.Color(0xffd9a0), k);
+      M.glazing.emissiveIntensity = 0.55 + k * 0.3;
+      M.glass.opacity = 0.22 - k * 0.04;
     }
 
     /** Choose which room is the yellow-key room (or none) for this round. */
@@ -1311,7 +1833,7 @@
         else {
           o.state = d.kind === 'office' ? 'boarded' : 'locked';
           this.flagRect(d.x0, d.z0, d.x1, d.z1, DOOR, true);
-          if (o.boards) o.boards.forEach((b, i) => { b.visible = true; b.position.y = [1.75, 1.15, 0.55][i]; b.position.x = d.x1 + 0.1; b.rotation.z = 0; });
+          if (o.boards) this.poseBoards(o);
           if (o.plateMat) o.plateMat.emissiveIntensity = 1.2;
           if (o.halo) o.halo.visible = true;
         }
@@ -1355,7 +1877,9 @@
           if (!b.userData.fall || !b.visible) continue;
           b.userData.fall += dt;
           b.position.y = Math.max(0.05, b.position.y - b.userData.fall * b.userData.fall * 4);
-          b.position.x += dt * 0.6; b.rotation.z = Math.min(1.5, b.rotation.z + dt * 3);
+          b.position.x += o.bn[0] * dt * 0.6; b.position.z += o.bn[1] * dt * 0.6;
+          b.userData.tip = Math.min(1.5, b.userData.tip + dt * 3);
+          if (o.bn[0] === 0) b.rotation.x = -o.bn[1] * b.userData.tip; else b.rotation.z = o.bn[0] * b.userData.tip;
           if (b.userData.fall > 1.4) { b.visible = false; b.userData.fall = 0; }
         }
       }
@@ -1414,6 +1938,21 @@
       return max;
     }
 
+    /** Like castFree, but for light: glass doesn't stop it, furniture and closed doors do. */
+    castView(x, z, dx, dz, max) {
+      this.viewGlass = Infinity;   // where the ray first crosses a window (the caller checks the sill height there)
+      for (let d = 0.1; d <= max; d += 0.1) {
+        const i = this.ci(x + dx * d), j = this.cj(z + dz * d);
+        if (i < 0 || j < 0 || i >= NX || j >= NZ) return d - 0.1;
+        const k = j * NX + i, f = this.flags[k];
+        if ((f & GLASS) && this.viewGlass === Infinity) this.viewGlass = d;
+        if ((this.cells[k] !== 1 && !(f & GLASS) && !this.inPit(x + dx * d, z + dz * d)) || (f & (FURN | DOOR))) return d - 0.1;
+      }
+      return max;
+    }
+    /** over the sunken Sports Hall floor? */
+    inPit(x, z) { const s = this.sports; return !!s && x > s.x0 && x < s.x1 && z > s.z0 && z < s.z1; }
+
     /* ---- A* on a 0.5 m grid (nodes cached: walkable = a 0.3 m circle fits) ---- */
     navOK(i, j) {
       if (i < 0 || j < 0 || i >= NNX || j >= NNZ) return false;
@@ -1429,12 +1968,12 @@
       return null;
     }
     /** Returns a list of [x, z] waypoints (string-pulled), or null. */
-    path(x1, z1, x2, z2, maxNodes = 14000) {
+    path(x1, z1, x2, z2, maxNodes = 40000) {
       const s = this.nearestNav(x1, z1), g = this.nearestNav(x2, z2);
       if (!s || !g) return null;
       const N = NNX * NNZ;
-      if (!this._g) { this._g = new Float32Array(N); this._from = new Int32Array(N); this._seen = new Uint32Array(N); this._stamp = 0; }
-      const G = this._g, from = this._from, seen = this._seen; const stamp = ++this._stamp;
+      if (!this._g) { this._g = new Float32Array(N); this._from = new Int32Array(N); this._seen = new Uint32Array(N); this._closed = new Uint32Array(N); this._stamp = 0; }
+      const G = this._g, from = this._from, seen = this._seen, closedA = this._closed; const stamp = ++this._stamp;
       const sk = s[1] * NNX + s[0], gk = g[1] * NNX + g[0];
       const heap = [], hf = [];
       const push = (k, f) => { heap.push(k); hf.push(f); let i = heap.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (hf[p] <= hf[i]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; [hf[p], hf[i]] = [hf[i], hf[p]]; i = p; } };
@@ -1446,9 +1985,8 @@
       const h = (k) => { const i = k % NNX, j = (k / NNX) | 0, dx = Math.abs(i - g[0]), dz = Math.abs(j - g[1]); return Math.max(dx, dz) + 0.414 * Math.min(dx, dz); };
       seen[sk] = stamp; G[sk] = 0; from[sk] = -1; push(sk, h(sk));
       let n = 0, found = false;
-      const closed = new Set();
       while (heap.length && n < maxNodes) {
-        const k = pop(); if (closed.has(k)) continue; closed.add(k); n++;
+        const k = pop(); if (closedA[k] === stamp) continue; closedA[k] = stamp; n++;
         if (k === gk) { found = true; break; }
         const i = k % NNX, j = (k / NNX) | 0;
         for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) {
@@ -1482,6 +2020,6 @@
     }
   }
 
-  SchoolMap.FURN = FURN; SchoolMap.DOOR = DOOR; SchoolMap.CURT = CURT;
+  SchoolMap.FURN = FURN; SchoolMap.DOOR = DOOR; SchoolMap.CURT = CURT; SchoolMap.GLASS = GLASS; SchoolMap.SPORT_Y = SPORT_Y;
   LA.SchoolMap = SchoolMap;
 })(window.LA);

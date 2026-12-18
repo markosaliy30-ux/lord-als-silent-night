@@ -28,7 +28,7 @@
 
   /* ---------------- tuning ---------------- */
   const CFG = {
-    ROUND: 300, PREP: 15, INTRO: 11,
+    ROUND: 300, PREP: 15, INTRO: 11.5, VENT_S: 1.4, VENT_K: 3.2,
     SURV: { walk: 4.0, sprint: 6.5, stam: 8.5, regen: 1.15 },
     KILL: { walk: 4.3, sprint: 7.0, stam: 5.5, regen: 0.9 },
     REGEN_DELAY: 1.2, EXHAUST_DELAY: 1.5,
@@ -48,8 +48,10 @@
   const EYE = { surv: 1.62, clone: 2.08, mouse: 1.6, tree: 2.15 };
   const NEAR = { clone: '[Clone Evan\'s glitch buzz nearby...]', mouse: '[Krampus Mouse snarling nearby...]', tree: '[Bark cracking nearby...]' };
   const ARRIVE = { clone: '[CLONE EVAN HAS ARRIVED...]', mouse: '[THE KRAMPUS MOUSE HAS ARRIVED...]', tree: '[THE SKINWALKER TREE HAS ARRIVED...]' };
-  const SPAWN = { x: 12, z: 22 }, KSPAWN = { x: 0, z: -40, yaw: Math.PI };   // Main Hall aisle · North T-junction
-  const GFX = { high: { dpr: 1.5, far: 30, remoteSpots: true }, balanced: { dpr: 1.0, far: 24, remoteSpots: false } };
+  // set from the map once it's built: the Main Hall (survivors, after the intro) · the North T-junction (the Killer)
+  const SPAWN = { x: 0, z: 0 }, KSPAWN = { x: 0, z: 0, yaw: Math.PI };
+  const FAR = 260;   // the sky dome and the plaza are visible through the windows; the fog hides the rest
+  const GFX = { high: { dpr: 1.5, remoteSpots: true }, balanced: { dpr: 1.0, remoteSpots: false } };
   const BG = 0x030306, FOG_D = 0.065, DOOR_SIGN_Y = 3.1;   // near-black blue, dense exponential fog
 
   class School {
@@ -60,16 +62,20 @@
       if (this.built) return;
       this.renderer = renderer;
       const map = (this.map = new LA.SchoolMap()); map.build();
+      const hall = map.by.hall, spine = map.by.spine;
+      SPAWN.x = hall.x0 + 3.2; SPAWN.z = (hall.z0 + hall.z1) / 2;
+      KSPAWN.x = (spine.x0 + spine.x1) / 2; KSPAWN.z = spine.z0 + 2.4;
       const scene = (this.scene = new THREE.Scene());
       scene.background = new THREE.Color(BG);
       scene.fog = new THREE.FogExp2(BG, FOG_D);
       scene.add(map.group);
-      const cam = (this.camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.05, 36));
+      const cam = (this.camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.05, FAR));
       cam.rotation.order = 'YXZ'; scene.add(cam);
       // a fixed light budget (no shader recompiles mid-round): a whisper of ambient, the intro's
       // ceiling light, 4 torches, the killer's glow and the EXIT glow. No hemisphere/sky fill.
       this.amb = new THREE.AmbientLight(0xb8c4e0, 0.06); scene.add(this.amb);
-      this.introLight = new THREE.PointLight(0xfff2dc, 0, 24, 1.4); this.introLight.position.set(SPAWN.x, 3.9, SPAWN.z); scene.add(this.introLight);
+      // a warm plaza lamp out in front of the entrance (the intro, the escape) — the canopy's own lamps are emissive
+      this.introLight = new THREE.PointLight(0xffd8a8, 0, 34, 1.2); this.introLight.position.set(map.entrance.x + 2.5, 6.5, map.entrance.z + 15); scene.add(this.introLight);
       this.spots = [];
       for (let i = 0; i < 4; i++) {
         const s = new THREE.SpotLight(0xfff5e0, 0, 28, 0.5, 0.65, 1.5); s.castShadow = false;
@@ -77,7 +83,7 @@
       }
       this.killGlow = new THREE.PointLight(0xff2418, 0, 7, 2); scene.add(this.killGlow);
       const ed = map.exitDoor;
-      this.exitLight = new THREE.PointLight(0xff2010, 0.5, 6, 2); this.exitLight.position.set(ed.x1 + 0.9, DOOR_SIGN_Y, ed.cz); scene.add(this.exitLight);
+      this.exitLight = new THREE.PointLight(0xff2010, 0.5, 6, 2); this.exitLight.position.set(ed.cx, DOOR_SIGN_Y, ed.z0 - 0.9); scene.add(this.exitLight);
       this.dyn = new THREE.Group(); scene.add(this.dyn);
       // fake volumetric torch beams for other survivors: additive cones with floating dust
       const bc = LA.Tex.canvas(128, 256), bg = bc.getContext('2d');
@@ -156,7 +162,7 @@
         .filter((r) => (r[0] >= 0 && r[0] < 4) || r[0] === AI);
       if (roles.filter((r) => r[1] === 'k').length !== 1 || new Set(roles.map((r) => r[0])).size !== roles.length) return null;
       const types = ['yellow', 'crowbar', 'blue', 'master'];
-      const items = c.items.slice(0, 4).filter(Array.isArray).map((e, i) => [i, types[i], U.clamp(num(e[2]), -60, 60), U.clamp(num(e[3]), -80, 80)]);
+      const items = c.items.slice(0, 4).filter(Array.isArray).map((e, i) => [i, types[i], U.clamp(num(e[2]), -70, 60), U.clamp(num(e[3]), -95, 95)]);
       if (items.length !== 4) return null;
       return { roles, items, locked: ['med', 's3', 'w2'].includes(c.locked) ? c.locked : 'med', phone: c.phone | 0, ai: !!c.ai };
     }
@@ -189,14 +195,17 @@
           slot, role: isK ? 'killer' : 'surv', kind: k, name: lk.name, look: lk, isAI: slot === AI, local: slot === this.me,
           x: 0, z: 0, yaw: 0, pitch: 0, vx: 0, vz: 0, speed: 0, run: false, flash: !isK, alive: true, escaped: false, items: [],
           stamMax: isK ? CFG.KILL.stam : CFG.SURV.stam, stam: 0, regenT: 0, exhausted: false,
-          stunT: 0, freezeT: 0, atkT: 0, abilT: 0, spawned: !isK, tx: 0, tz: 0, tyaw: 0, tpitch: 0, stepPh: 0, poseT: 0, pose: null,
+          stunT: 0, freezeT: 0, atkT: 0, abilT: 0, ventT: 0, ventTo: null, spawned: !isK, tx: 0, tz: 0, tyaw: 0, tpitch: 0, stepPh: 0, poseT: 0, pose: null,
         };
         P.stam = P.stamMax;
         if (isK) { P.x = KSPAWN.x; P.z = KSPAWN.z; P.yaw = KSPAWN.yaw; }
         else {
-          // a loose semicircle facing the hall doors (west)
+          // inside (after the intro): a loose huddle in the dark Main Hall, looking down the aisle to the stage (east)
           const a = (si - (survCount - 1) / 2) * 0.75;
-          P.x = SPAWN.x + Math.cos(a) * 1.3 - 1.3; P.z = SPAWN.z + Math.sin(a) * 1.6; P.yaw = -Math.PI / 2 + U.rand(-0.2, 0.2);
+          P.sx = SPAWN.x - Math.cos(a) * 1.3 + 1.3; P.sz = SPAWN.z + Math.sin(a) * 1.6; P.syaw = Math.PI / 2 + U.rand(-0.2, 0.2);
+          // the intro: together on the plaza, backs to the "Welcome to Highlands" doors
+          const E = map.entrance, o = si - (survCount - 1) / 2;
+          P.x = E.x + o * 1.25; P.z = E.z + 8.6 - Math.abs(o) * 0.45; P.yaw = Math.PI - o * 0.12;
           si++;
         }
         P.tx = P.x; P.tz = P.z; P.tyaw = P.yaw;
@@ -301,7 +310,6 @@
       const g = this.gfx();
       this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, g.dpr));
       this.renderer.setSize(innerWidth, innerHeight, false);
-      this.farMax = g.far;
       if (this.lightsOn !== undefined) this.setLights(this.lightsOn);
       // balanced: only your own torch is a real light; friends' torches are the cheap beam cones
       for (let i = 1; i < 4; i++) this.spots[i].visible = g.remoteSpots;
@@ -315,14 +323,14 @@
     setLights(k) {
       const P = this.local, killer = P && P.role === 'killer';
       // survivors get almost nothing (they need their torch); the torch-less killer gets a dim red "predator vision"
-      this.amb.intensity = U.lerp(killer ? 0.3 : 0.06, 0.55, k);
+      this.amb.intensity = U.lerp(killer ? 0.3 : 0.06, 0.34, k);
       this.amb.color.setHex(killer && k < 0.5 ? 0x8a3a3a : 0xb8c4e0);
-      this.introLight.intensity = U.lerp(0, 95, k);
+      this.introLight.intensity = U.lerp(0, 34, k);
+      this.map.setOutsideLights(k);
       this.map.mats.lightPanel.emissiveIntensity = U.lerp(0, 1.6, k);
       this.map.mats.screen.emissiveIntensity = U.lerp(0.22, 0.9, k);
       this.scene.fog.density = U.lerp(killer ? 0.05 : FOG_D, 0.022, k);
-      // nothing past the fog is drawn at all: free distance culling
-      this.camera.far = U.lerp(this.farMax || 30, 70, k); this.camera.updateProjectionMatrix();
+      this.camera.far = FAR; this.camera.updateProjectionMatrix();
     }
 
     /* ======================= INPUT ======================= */
@@ -346,7 +354,7 @@
       else if (btn === 0 && P.role === 'killer') this.request({ k: 'atk' });
     }
     controllable(P) {
-      if (!P.alive || P.escaped || this.deathCam) return false;
+      if (!P.alive || P.escaped || this.deathCam || P.ventT > 0) return false;
       if (this.phase === 'prep') return P.role === 'surv';
       return this.phase === 'hunt';
     }
@@ -390,13 +398,16 @@
           consider(d.cx, d.cz, 2.6, { kind: 'door', ref: o });
         }
       }
+      // crawl vents (Survivors, and a human Killer once it's in the building)
+      if (P.role === 'surv' || P.spawned) for (const v of this.map.vents) consider(v.x + v.nx * 0.45, v.z + v.nz * 0.45, 1.5, { kind: 'vent', ref: v });
       const cd = this.map.curtainDoor;
-      // curtains: anywhere along the 12 m opening
+      // curtains: anywhere along the opening
       const cx = U.clamp(P.x, cd.x0 + 0.5, cd.x1 - 0.5);
       consider(cx, cd.cz, 2.2, { kind: 'curtain', ref: this.map.dyn[cd.id] });
       if (!best) return null;
       const has = (t) => P.items.includes(t);
-      if (best.kind === 'item') {
+      if (best.kind === 'vent') { best.text = 'Crawl through vent'; best.ok = true; }
+      else if (best.kind === 'item') {
         const it = best.ref; best.text = (P.items.length >= 2 ? 'Swap for ' : 'Pick up ') + ITEM[it.type].name; best.ok = true;
       } else if (best.kind === 'curtain') {
         best.text = best.ref.state === 'open' ? 'Pull the curtains closed' : 'Pull the curtains open'; best.ok = true;
@@ -420,6 +431,7 @@
       if (!t.ok) { if (!t.info) A.nope(); this.ctx.hint(t.text, 1.8); return; }
       if (t.kind === 'item') this.request({ k: 'pick', id: t.ref.id });
       else if (t.kind === 'curtain') this.request({ k: 'curt' });
+      else if (t.kind === 'vent') this.request({ k: 'vent', id: t.ref.id });
       else this.request({ k: 'use', id: t.ref.d.id });
     }
 
@@ -439,7 +451,7 @@
       switch (m.k) {
         case 'p': {
           if (P.local || P.isAI) return;
-          P.tx = U.clamp(num(m.x, P.tx), -60, 60); P.tz = U.clamp(num(m.z, P.tz), -80, 80);
+          P.tx = U.clamp(num(m.x, P.tx), -70, 60); P.tz = U.clamp(num(m.z, P.tz), -95, 95);
           P.tyaw = num(m.yaw, P.tyaw); P.tpitch = U.clamp(num(m.pitch), -1.4, 1.4);
           P.flash = !!(m.f & 1); P.run = !!(m.f & 2); P.netMoving = !!(m.f & 4);
           break;
@@ -488,6 +500,14 @@
           this.emit({ k: 'wire', o: slot, a });
           break;
         }
+        case 'vent': {
+          const v = this.map.vents[m.id | 0];
+          if (!v || !P.alive || P.escaped || P.ventT > 0 || (this.phase !== 'prep' && this.phase !== 'hunt')) return;
+          if (P.role === 'killer' && (!P.spawned || P.stunT > 0 || P.freezeT > 0)) return;
+          if (Math.hypot(v.x - P.x, v.z - P.z) > 2.4) return;
+          this.emit({ k: 'vent', by: slot, id: v.id, t: P.role === 'killer' ? CFG.VENT_K : CFG.VENT_S });
+          break;
+        }
         case 'scream': {
           if (P.role !== 'killer' || !P.spawned || P.stunT > 0 || P.abilT > 0 || this.phase !== 'hunt') return;
           P.abilT = CFG.ABILITY_CD;
@@ -501,7 +521,7 @@
           const fx = Math.sin(P.yaw), fz = -Math.cos(P.yaw);
           let victim = null, vd = 1e9;
           for (const S of this.players.values()) {
-            if (S.role !== 'surv' || !S.alive || S.escaped) continue;
+            if (S.role !== 'surv' || !S.alive || S.escaped || S.ventT > 0) continue;
             const dx = S.x - P.x, dz = S.z - P.z, d = Math.hypot(dx, dz);
             if (d > CFG.REACH || d >= vd) continue;
             if (d > 0.7 && (dx * fx + dz * fz) / d < 0.3) continue;
@@ -618,6 +638,17 @@
           this.teamDirty = true;
           break;
         }
+        case 'vent': {
+          const P = this.players.get(ev.by | 0), v = this.map.vents[ev.id | 0];
+          if (!P || !v || !P.alive) break;
+          const to = this.map.vents[v.to];
+          P.ventT = U.clamp(num(ev.t, CFG.VENT_S), 0.5, 5); P.ventTo = to; P.vx = P.vz = 0;
+          A.ventCrawl(new THREE.Vector3(v.x, 0.4, v.z), P.ventT);
+          setTimeout(() => { if (this.active) A.ventCrawl(new THREE.Vector3(to.x, 0.4, to.z), 0.6); }, P.ventT * 700);
+          if (P.local) { C.fade(1, 0.25); C.hint('Crawling through the vent…', P.ventT); if (this.vm) this.vm.group.visible = false; $('cwPrompt').classList.remove('show'); }
+          else if (P.role === 'surv' && this.local && this.local.role === 'surv') C.sub('[' + P.name + ' slipped into a vent]', 2.5);
+          break;
+        }
         case 'spawn': this.spawnKiller(); break;
         case 'nope': break;
         case 'end': this.startEnd(ev.w === 'k' ? 'k' : 's', ev.by | 0); break;
@@ -731,69 +762,74 @@
       if (this.phoneHolder && this.phoneHolder.rig.faceCalm) this.phoneHolder.rig.face.material = this.phoneHolder.rig.faceCalm;
       for (const P of this.players.values()) if (P.rig.faceCalm) P.rig.face.material = P.rig.faceCalm;
       this.setLights(0); this.lightsOn = 0;
+      // cut inside: the Survivors start in the dark Main Hall
+      for (const P of this.players.values()) {
+        if (P.role !== 'surv' || P.sx === undefined) continue;
+        P.x = P.tx = P.sx; P.z = P.tz = P.sz; P.yaw = P.tyaw = P.syaw; P.pitch = P.tpitch = 0; P.rig.lookYaw = 0;
+      }
       if (this.local && this.local.role === 'surv') { this.local.rig.group.visible = false; }
       this.ctx.fade(1, 0); this.ctx.fade(0, 0.8);
     }
     updateIntro(dt) {
-      const t = this.phaseT, I = this.intro, C = this.ctx, cam = this.camera;
+      const t = this.phaseT, I = this.intro, C = this.ctx, cam = this.camera, E = this.map.entrance;
       const survs = [...this.players.values()].filter((p) => p.role === 'surv');
       const cx = survs.reduce((a, p) => a + p.x, 0) / survs.length, cz = survs.reduce((a, p) => a + p.z, 0) / survs.length;
       const H = this.phoneHolder;
       const once = (k, f) => { if (!I.cues[k]) { I.cues[k] = true; f(); } };
-      once('a', () => C.sub('[Late at night, the school is silent...]', 3));
+      once('a', () => C.sub('[Highlands. Late at night, the school is silent...]', 3.2));
       // poses
       for (const P of survs) {
-        if (P === H) { if (t > 2.9) { P.pose = 'phone'; this.phoneObj.visible = true; } }
-        else if (t > 6.0) { P.pose = t > 6.9 ? 'horror' : 'look'; const d = Math.atan2(H.x - P.x, -(H.z - P.z)); P.rig.lookYaw = U.clamp(-(d - P.yaw), -1.2, 1.2); }
-        if (t > 6.6 && P.rig.faceScared) P.rig.face.material = P.rig.faceScared;
+        if (P === H) { if (t > 3.2) { P.pose = 'phone'; this.phoneObj.visible = true; } }
+        else if (t > 6.8) { P.pose = t > 7.6 ? 'horror' : 'look'; const d = Math.atan2(H.x - P.x, -(H.z - P.z)); P.rig.lookYaw = U.clamp(-(d - P.yaw), -1.2, 1.2); }
+        if (t > 7.3 && P.rig.faceScared) P.rig.face.material = P.rig.faceScared;
       }
-      if (t > 3.0) once('ping2', () => { A.phonePing(); C.sub('[Phone buzzes — EMERGENCY ALERT]', 3); });
-      if (t > 4.2 && t < 7.6) $('cwPhone').classList.add('show'); else $('cwPhone').classList.remove('show');
-      if (t > 6.2) once('gasp', () => C.sub('[Horrified gasps — everyone turns to the phone]', 3));
-      if (t > 7.4) once('buzz', () => { A.glitchBuzz(new THREE.Vector3(cx + 14, 1.6, cz - 10), 1.2); C.sub('[A distant electrical buzz...]', 2.5); });
-      // lights flicker, then die
-      if (t > 8.4 && t < 9.6) {
-        const k = Math.sin(t * 37) > 0.2 ? 1 : 0.15;
+      if (t > 3.3) once('ping', () => { A.phonePing(); C.sub('[*PING* — a phone lights up: EMERGENCY ALERT]', 3); });
+      if (t > 4.6 && t < 7.4) $('cwPhone').classList.add('show'); else $('cwPhone').classList.remove('show');
+      if (t > 6.9) once('gasp', () => C.sub('[Horrified gasps — everyone turns to the phone]', 3));
+      if (t > 7.8) once('buzz', () => { A.glitchBuzz(new THREE.Vector3(E.x, 2, E.z - 6), 1.4); C.sub('[An electrical buzz from inside the school...]', 2.6); });
+      // the lights behind the glass doors flicker, then die
+      if (t > 8.4 && t < 9.7) {
+        const k = Math.sin(t * 37) > 0.2 ? 1 : 0.12;
         if (k !== I.flick) { I.flick = k; this.setLights(k); if (k < 1) A.flicker(); }
       }
-      if (t > 9.6) once('out', () => { this.setLights(0); A.lightsOut(); C.sub('[The lights cut out!]', 3); });
-      // camera: an orbit, then hard cuts (no flying through anyone's head)
+      if (t > 9.7) once('out', () => { this.setLights(0.04); A.lightsOut(); C.sub('[Every light in the school goes out!]', 3); });
       const look = new THREE.Vector3(cx, 1.35, cz);
       const fx = Math.sin(H.yaw), fz = -Math.cos(H.yaw), rx = Math.cos(H.yaw), rz = Math.sin(H.yaw);
-      if (t < 3.0) {
-        // slow orbit across the front of the group (they face west)
-        const a = Math.PI + 0.9 - t * 0.45, r = 4.6 - t * 0.25;
-        cam.position.set(cx + Math.cos(a) * r, 1.95 - t * 0.08, cz + Math.sin(a) * r);
-        cam.lookAt(look);
-      } else if (t < 4.1) {
-        // high over the holder's right shoulder: they lift the phone
+      if (t < 3.3) {
+        // a slow pan across the group, the green "Welcome to Highlands" glowing behind them
+        const k = U.easeInOut(U.clamp(t / 3.3, 0, 1));
+        cam.position.set(cx + U.lerp(-4.2, 3.2, k), U.lerp(1.5, 1.72, k), cz + U.lerp(4.9, 4.3, k));
+        cam.lookAt(cx + U.lerp(-1.4, 1.0, k), 2.3, cz - 4);
+      } else if (t < 4.4) {
+        // over the holder's shoulder: they lift the phone
         const pw = this.phoneObj.getWorldPosition(new THREE.Vector3());
-        const k = (t - 3.0) / 1.1;
+        const k = (t - 3.3) / 1.1;
         cam.position.set(H.x - fx * (1.05 - k * 0.2) + rx * 0.62, 2.15 - k * 0.1, H.z - fz * (1.05 - k * 0.2) + rz * 0.62);
         cam.lookAt(pw);
-      } else if (t < 6.2) {
-        // hard cut to their point of view: the alert fills the screen
+      } else if (t < 7.0) {
+        // zoom right onto the screen: the alert fills the view
         if (!I.pov) {
           I.pov = true; H.hideRig = true;
           this.dyn.add(this.phoneObj); this.phoneObj.visible = true;
         }
-        const k = U.easeInOut(U.clamp((t - 4.1) / 1.4, 0, 1));
+        const k = U.easeInOut(U.clamp((t - 4.4) / 1.4, 0, 1));
         const eye = new THREE.Vector3(H.x - fx * 0.05, H.rig.head.getWorldPosition(new THREE.Vector3()).y + 0.04, H.z - fz * 0.05);
         cam.position.copy(eye);
         cam.lookAt(eye.x + fx * 0.5, eye.y - 0.42, eye.z + fz * 0.5);
         cam.rotation.z += Math.sin(t * 7) * 0.006; // a nervous hand
         const ph = this.phoneObj;
-        ph.position.set(0.02 - k * 0.02, -0.06 + k * 0.01, -U.lerp(0.42, 0.26, k));
+        ph.position.set(0.02 - k * 0.02, -0.06 + k * 0.01, -U.lerp(0.42, 0.24, k));
         ph.position.applyQuaternion(cam.quaternion).add(cam.position);
         ph.quaternion.copy(cam.quaternion).multiply(I.flipQ || (I.flipQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.05, Math.PI, 0.06))));
       } else {
         if (I.pov) this.endPov();
-        // a wide shot from the front: everyone's reaction, then the lights die
-        const k = U.clamp((t - 6.2) / 4, 0, 1);
-        cam.position.set(cx + fx * U.lerp(3.8, 3.0, k) + rx * U.lerp(1.4, 0.6, k), U.lerp(1.75, 1.6, k), cz + fz * U.lerp(3.8, 3.0, k) + rz * U.lerp(1.4, 0.6, k));
-        cam.lookAt(look);
-        if (t > 10.2) once('fade', () => C.fade(1, 0.6));
+        // low and wide from the plaza: the friends react, the glass doors behind them flicker and go black
+        const k = U.clamp((t - 7.0) / 4.5, 0, 1);
+        cam.position.set(cx + U.lerp(1.6, 0.8, k), U.lerp(1.2, 1.05, k), cz + U.lerp(5.6, 4.6, k));
+        cam.lookAt(cx, U.lerp(2.2, 2.6, k), cz - 5);
+        if (t > 10.7) once('fade', () => C.fade(1, 0.7));
       }
+      void look;
       if (t > CFG.INTRO && this.isAuth) this.toPrep();
     }
 
@@ -855,7 +891,7 @@
 
     startEnd(w, by) {
       if (this.phase === 'end') return;
-      this.phase = 'end'; this.endT = 0; this.winner = w; this.escaper = this.players.get(by) || null;
+      this.phase = 'end'; this.endT = 0; this.winner = w; this.escLit = false; this.escaper = this.players.get(by) || null;
       this.deathCam = null;
       if (this.vm) this.vm.group.visible = false;
       $('cwWait').classList.remove('show'); $('cwSpec').classList.remove('show'); $('cwPrompt').classList.remove('show');
@@ -864,13 +900,14 @@
       if (w === 'k') {
         // the Killer's victory: laughing in the dark Main Hall
         K.rig.group.visible = true; K.spawned = true;
-        K.x = 18.1; K.z = 22; K.yaw = Math.PI / 2; // in front of the stage, facing west, toward the camera
+        const hall = this.map.by.hall;
+        K.x = hall.x1 - 6.6; K.z = (hall.z0 + hall.z1) / 2; K.yaw = Math.PI / 2; // in front of the stage, facing west, toward the camera
         K.rig.head.scale.setScalar(1); if (K.rig.faceGrin) K.rig.face.material = K.rig.faceGrin;
         K.pose = 'laugh'; K.poseT = 0;
         for (const S of this.players.values()) if (S.role === 'surv' && S.alive) { S.rig.group.visible = false; if (S.beam) S.beam.visible = false; }
         C.fade(1, 0); C.fade(0, 0.9);
         this.setLights(0);
-        setTimeout(() => { if (this.phase === 'end') { A.mouseLaugh(new THREE.Vector3(18.1, 2, 22), 1.3); C.sub('[HA HA HA... NOBODY ESCAPED.]', 5); } }, 600);
+        setTimeout(() => { if (this.phase === 'end') { A.mouseLaugh(new THREE.Vector3(K.x, 2, K.z), 1.3); C.sub('[HA HA HA... NOBODY ESCAPED.]', 5); } }, 600);
       } else {
         A.escape();
         C.sub('[' + (this.escaper ? this.escaper.name : 'A survivor') + ' burst through the EXIT!]', 4);
@@ -883,7 +920,7 @@
       if (this.winner === 'k') {
         const K = this.killer;
         const k = U.easeInOut(U.clamp(t / 6, 0, 1));
-        cam.position.set(U.lerp(11.0, 15.1, k), U.lerp(1.35, 1.75, k), 22 + Math.sin(t * 0.4) * 0.15);
+        cam.position.set(K.x - U.lerp(7.1, 3.0, k), U.lerp(1.35, 1.75, k), K.z + Math.sin(t * 0.4) * 0.15);
         cam.lookAt(K.x, U.lerp(2.0, 2.15, k), K.z);
         this.killGlow.position.set(K.x + 0.9, 2.7, K.z + 0.3); // a red rim from behind
         this.killGlow.intensity = 5 + Math.sin(t * 23) * 2 + (Math.random() < 0.08 ? -4 : 0);
@@ -891,10 +928,12 @@
         if (t > 6.8 && !this.endFaded) { this.endFaded = true; C.fade(1, 0.8); }
         if (t > 7.7) this.finish();
       } else {
+        // out on the plaza: the doors burst open under the canopy, the survivor sprints out past the camera
         const ed = this.map.exitDoor, E = this.escaper;
-        cam.position.set(ed.x1 + 5.2, 1.7, ed.cz + 1.4);
-        cam.lookAt(ed.x0 - 2, 1.5, ed.cz);
-        if (E) { E.x = U.lerp(ed.x1 + 2.6, ed.x0 - 3.2, U.clamp(t / 2.2, 0, 1)); E.z = ed.cz; E.yaw = -Math.PI / 2; E.run = true; E.speed = 6; E.rig.group.visible = true; }
+        if (!this.escLit) { this.escLit = true; this.introLight.intensity = 22; this.map.setOutsideLights(0.25); }
+        cam.position.set(ed.cx + 3.4, 1.55, ed.z1 + 8.5);
+        cam.lookAt(ed.cx - 0.4, 2.2, ed.z1);
+        if (E) { E.x = ed.cx; E.z = U.lerp(ed.z0 - 2.6, ed.z1 + 6.0, U.clamp(t / 2.4, 0, 1)); E.yaw = Math.PI; E.run = true; E.speed = 6; E.rig.group.visible = true; }
         C.flash(U.clamp((t - 1.4) / 1.4, 0, 1), '#fff', true);
         if (t > 3.6) { C.flash(0, '#fff', true); this.finish(); }
       }
@@ -930,7 +969,7 @@
         }
         // escape: a survivor runs out through the open EXIT
         for (const S of this.players.values()) {
-          if (S.role === 'surv' && S.alive && S.x < this.map.exitDoor.x0 - 0.6 && this.map.dyn[this.map.exitDoor.id].state === 'open') { this.emit({ k: 'end', w: 's', by: S.slot }); return; }
+          if (S.role === 'surv' && S.alive && (this.map.roomAt(S.x, S.z) || {}).type === 'porch' && this.map.dyn[this.map.exitDoor.id].state === 'open') { this.emit({ k: 'end', w: 's', by: S.slot }); return; }
         }
         const left = [...this.players.values()].filter((p) => p.role === 'surv' && p.alive);
         // everyone's caught: let the last bite play out before the victory cutscene
@@ -983,7 +1022,7 @@
       const fx = Math.sin(K.yaw), fz = -Math.cos(K.yaw);
       let seen = null, sd = 1e9;
       for (const S of this.players.values()) {
-        if (S.role !== 'surv' || !S.alive) continue;
+        if (S.role !== 'surv' || !S.alive || S.ventT > 0) continue;
         const dx = S.x - K.x, dz = S.z - K.z, d = Math.hypot(dx, dz);
         const range = S.flash ? 30 : 17;
         const inFront = d < 5 || (dx * fx + dz * fz) / d > -0.1;
@@ -1001,7 +1040,7 @@
         const S = this.players.get(B.target);
         gx = B.last[0]; gz = B.last[1];
         if (S && S.alive && sd < 30 && map.clearLine(K.x, K.z, S.x, S.z, 0.3)) { direct = true; gx = S.x; gz = S.z; }
-        if (S && S.alive && sd < CFG.AI_REACH && map.los(K.x, K.z, S.x, S.z)) { K.atkT = CFG.ATK_CD; this.emit({ k: 'atk', by: K.slot }); this.hostCatch(S, K); B.state = 'patrol'; B.path = null; return; }
+        if (S && S.alive && !(S.ventT > 0) && sd < CFG.AI_REACH && map.los(K.x, K.z, S.x, S.z)) { K.atkT = CFG.ATK_CD; this.emit({ k: 'atk', by: K.slot }); this.hostCatch(S, K); B.state = 'patrol'; B.path = null; return; }
       } else if (B.state === 'search') {
         B.searchT += dt;
         if (B.last) { gx = B.last[0]; gz = B.last[1]; }
@@ -1074,6 +1113,16 @@
       for (const Q of this.players.values()) {
         Q.stunT = Math.max(0, Q.stunT - dt); Q.freezeT = Math.max(0, Q.freezeT - dt); Q.atkT = Math.max(0, Q.atkT - dt); Q.abilT = Math.max(0, Q.abilT - dt);
         Q.poseT += dt;
+        if (Q.ventT > 0) {
+          Q.ventT -= dt;
+          if (Q.ventT <= 0) {
+            Q.ventT = 0;
+            const o = Q.ventTo && this.map.ventExit(Q.ventTo); Q.ventTo = null;
+            // you set your own position (the network follows); the host also places the AI-less copies right away
+            if (o && (Q.local || this.isAuth)) { Q.x = Q.tx = o.x; Q.z = Q.tz = o.z; Q.yaw = Q.tyaw = o.yaw; Q.pitch = 0; }
+            if (Q.local) { this.ctx.fade(0, 0.45); A.ventCrawl(new THREE.Vector3(Q.x, 0.4, Q.z), 0.4); }
+          }
+        }
         if (Q.pose === 'attack' && Q.poseT > 0.55) Q.pose = null;
         if (Q.pose === 'scream' && Q.poseT > 1.6) Q.pose = null;
       }
@@ -1179,7 +1228,7 @@
     }
 
     updateRigs(dt) {
-      const show = (Q) => !Q.hideRig && Q.alive && (Q.role !== 'killer' || Q.spawned) && !(Q.local && this.phase !== 'intro' && this.phase !== 'end' && !this.deathCam) && !Q.escaped;
+      const show = (Q) => !Q.hideRig && Q.alive && !(Q.ventT > 0) && (Q.role !== 'killer' || Q.spawned) && !(Q.local && this.phase !== 'intro' && this.phase !== 'end' && !this.deathCam) && !Q.escaped;
       for (const Q of this.players.values()) {
         const rig = Q.rig;
         if (this.deathCam && Q === this.deathCam.K) { LA.SchoolChars.animate(rig, dt, { speed: 0, pose: Q.pose || 'attack', poseT: Q.poseT }); continue; }
@@ -1248,8 +1297,17 @@
         spots[0].position.copy(cam.position).addScaledVector(fwd, 0.3); spots[0].position.y -= 0.18;
         spots[0].target.position.copy(cam.position).addScaledVector(fwd, 5);
         // like a real torch on a white wall: ease off when the beam hits something close, so it never blows out
-        let near = this.map.castFree(cam.position.x, cam.position.z, Math.sin(P.yaw), -Math.cos(P.yaw), 5);
-        if (P.pitch < -0.08) near = Math.min(near, (cam.position.y - 0.1) / Math.tan(-P.pitch));
+        const fx = Math.sin(P.yaw), fz = -Math.cos(P.yaw);
+        let near = this.map.castView(cam.position.x, cam.position.z, fx, fz, 5);
+        if (P.pitch < -0.08) {
+          // where the beam meets the floor — 10 m further down if that's through the Sports Hall windows
+          let hd = (cam.position.y - 0.1) / Math.tan(-P.pitch);
+          if (this.map.inPit(cam.position.x + fx * hd, cam.position.z + fz * hd)) hd = (cam.position.y - LA.SchoolMap.SPORT_Y) / Math.tan(-P.pitch);
+          near = Math.min(near, hd);
+          // aimed low at a window: the beam lands on the wall under the glass, not beyond it
+          const g = this.map.viewGlass;
+          if (g < 5 && cam.position.y - g * Math.tan(Math.min(1.4, 0.3 - P.pitch)) < 1.0) near = Math.min(near, g / Math.cos(P.pitch));   // lower edge of the beam
+        }
         for (const Q of this.players.values()) {   // …and when it lands on someone's face
           if (Q === P || !Q.alive || (Q.role === 'killer' && !Q.spawned)) continue;
           const dx = Q.x - cam.position.x, dz = Q.z - cam.position.z, d = Math.hypot(dx, dz);

@@ -77,7 +77,7 @@ A second, separate game: an asymmetrical hunt in a pitch-dark school. **1 Killer
 
 **How a round goes**
 
-1. **Intro cutscene:** the Survivors stand together in the Main Hall. One of them pulls out a phone: *"⚠️ EMERGENCY ALERT: IT'S IN THE SCHOOL. GET THE KEYS AND ESCAPE THROUGH THE EXIT."* The lights flicker and die. The host can skip it with **Space**.
+1. **Intro cutscene:** the Survivors stand together on the night-time plaza outside the school, under the green **Welcome to Highlands** sign. The camera pans across them. One of them pulls out a phone, it pings, and the camera zooms onto the alert: *"⚠️ EMERGENCY ALERT: IT'S IN THE SCHOOL. GET THE KEYS AND ESCAPE THROUGH THE EXIT."* Their friends react, and through the glass doors every light inside the school flickers and dies. Then they are inside, in the Main Hall. The host can skip it with **Space**.
 2. **Preparation (15 s):** the Survivors scatter, switch on their torches, grab items and set trip wires. The Killer waits outside with a countdown.
 3. **The hunt:** *[CLONE EVAN HAS ARRIVED...]*. The round lasts **5 minutes**.
 
@@ -90,20 +90,25 @@ A second, separate game: an asymmetrical hunt in a pitch-dark school. **1 Killer
 | **WASD** / mouse | move / look | move / look |
 | **Shift** | sprint (about 8.5 s of stamina) | sprint (faster, about 5.5 s of stamina) |
 | **F** / **L** | torch on/off | — |
-| **E** | pick up, unlock, open or close the Dance Room curtains | curtains |
+| **E** | pick up, unlock, open or close the Dance Room curtains, **crawl through a vent** | curtains, vents (slowly) |
 | **Q** / right-click | **Zebra Trip Wire** (30 s cooldown). When the Killer hits it, the wire snaps, the Killer is stunned for 5 s and a zebra bray rings across the whole map | **Scream** (30 s cooldown): *everyone* glows red through walls for 2 s |
 | **Click** | — | grab |
 | **Space** | host: skip intro; spectating: next player | — |
 
-**The map** follows the hand-drawn floor plan. It is built from a 2D tile grid in `js/school-map.js`: 1 tile = 4 m × 4 m, walls 0.4 m thick and 4.2 m high. A central spine corridor runs north to south:
+**The map** follows the hand-drawn floor plan, at full school scale. It is built from a 2D tile grid in `js/school-map.js`: 1 tile = 5 m × 5 m, walls 0.4 m thick. A 5 m wide spine corridor runs about 145 m north to south:
 
 - **North T-junction:** the Sixth Form Corridor (west: Seating Area and 3 rooms) and the Science Corridor (east: 6 labs, 3 on each side).
 - **Middle cross-junction:** the Maths Corridor (west: duo-desk rooms on both sides and the Medical Room) and the Woodwork Corridor (east: Computer Room and 4 workshops).
-- **South-west:** the **Office**, with the EXIT in its west wall, and a small caretaker corridor with a store room.
-- **South-east:** the **Food Court**, the **Main Hall** and the **Dance Room**. The Main Hall and the Dance Room are joined by a 12 m opening with pull-back curtains (**E**).
+- **The glass corridor** (the spine between those two junctions): the east side is floor-to-ceiling glass onto the dark grounds, with benches inside. The west side has huge windows looking 10 m down into the dark **Sports Hall**; your torch picks out the court lines below. The Sports Hall is to look at only.
+- **Maths Corridor, south side:** the **Office** sits between Maths 4 and Maths 5. Its boarded door opens off the corridor, and its glass **EXIT** doors open south onto the entrance plaza. Maths 4 and Maths 5 have windows onto the plaza too.
+- **South-east:** the **Food Court**, the **Main Hall** and the **Dance Room**. The Food Court and the Main Hall are filled with rows of long canteen tables with attached benches. The Main Hall and the Dance Room are joined by a 14 m opening with pull-back curtains (**E**).
 - **Far south:** the Drama Corridor and 2 Drama rooms.
 
-Every room can be entered. Walls are solid boxes with rubber skirting and door frames, under one continuous ceiling. Floors are flecked grey carpet, varnished floorboards (Main Hall and Dance Room) or quilted black padding (Food Court). The white plaster walls carry *Determination*, *Respect*, *Equality* and *Aspiration* posters. There are no lockers: hide behind classroom walls, desks, canteen tables and the Dance Room curtains.
+Every room can be entered. Corridors and classrooms are 4 m high, the Food Court 6 m, the Drama rooms and the Dance Room 8 m (with lighting rigs and dark upper walls), and the **Main Hall** 22 m, with steel roof trusses and hanging lamps. Walls are solid boxes with rubber skirting and door frames, and every window is solid glass you can't walk through.
+
+**Vents:** the dead-end classrooms (one door) have a metal grate low on the far wall. Press **E** at it to crawl through (about 1.4 s) and come out of a grate in a nearby corridor, and the other way round. The Killer can use them too if a player is the Killer, but crawls much more slowly (about 3.2 s); the AI Clone Evan runs round instead. None of them lead into the locked key rooms, so the key chain can't be skipped.
+
+**Outside:** the front of the school is modelled on the entrance: two storeys of dark windows on the outside (the inside is one floor), brown timber cladding between the floors, a sloping green metal roof with skylights and vents, and a peaked glass canopy on tall angled steel columns over the glass doors. The plaza has grey paving, young trees in square guards, hedges and wooden picnic tables, under a dark night sky. Floors are flecked grey carpet, varnished floorboards (Main Hall and Dance Room) or quilted black padding (Food Court). The white plaster walls carry *Determination*, *Respect*, *Equality* and *Aspiration* posters. There are no lockers: hide behind classroom walls, desks, canteen tables and the Dance Room curtains.
 
 The school is properly dark. There is only a faint ambient light, so Survivors need their torch (**F** / **L**). Friends' torch beams show as dusty cones. The torch-less Killer sees in a dim red. The EXIT sign gives off a faint, flickering red glow.
 
