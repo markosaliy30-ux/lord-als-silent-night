@@ -43,13 +43,14 @@
     blue: { name: 'Blue Keycard', css: '#3a8dff', hex: 0x3a8dff },
     master: { name: 'Master EXIT Key', css: '#ff3030', hex: 0xff3a2a },
   };
-  const KNAME = { clone: 'The Clone', mouse: 'Krampus Mouse', tree: 'Skinwalker Tree' };
-  const SNAME = { janitor: 'The Janitor', lordal: 'Lord Al' };
+  const KNAME = { clone: 'Clone Evan', mouse: 'Krampus Mouse', tree: 'Skinwalker Tree' };
+  const SNAME = { janitor: 'Janitor Hurreye', lordal: 'Lord Al' };
   const EYE = { surv: 1.62, clone: 2.08, mouse: 1.6, tree: 2.15 };
-  const NEAR = { clone: '[Clone glitch buzz nearby...]', mouse: '[Krampus Mouse snarling nearby...]', tree: '[Bark cracking nearby...]' };
-  const ARRIVE = { clone: '[THE CLONE HAS ARRIVED...]', mouse: '[THE KRAMPUS MOUSE HAS ARRIVED...]', tree: '[THE SKINWALKER TREE HAS ARRIVED...]' };
-  const SPAWN = { x: 12.2, z: 23.6 }, KSPAWN = { x: 0, z: -57.5, yaw: Math.PI };
-  const GFX = { high: { dpr: 1.5, far: 36, fog: 30, remoteSpots: true }, balanced: { dpr: 1.0, far: 28, fog: 23, remoteSpots: false } };
+  const NEAR = { clone: '[Clone Evan\'s glitch buzz nearby...]', mouse: '[Krampus Mouse snarling nearby...]', tree: '[Bark cracking nearby...]' };
+  const ARRIVE = { clone: '[CLONE EVAN HAS ARRIVED...]', mouse: '[THE KRAMPUS MOUSE HAS ARRIVED...]', tree: '[THE SKINWALKER TREE HAS ARRIVED...]' };
+  const SPAWN = { x: 12, z: 22 }, KSPAWN = { x: 0, z: -40, yaw: Math.PI };   // Main Hall aisle · North T-junction
+  const GFX = { high: { dpr: 1.5, far: 30, remoteSpots: true }, balanced: { dpr: 1.0, far: 24, remoteSpots: false } };
+  const BG = 0x030306, FOG_D = 0.065, DOOR_SIGN_Y = 3.1;   // near-black blue, dense exponential fog
 
   class School {
     constructor() { this.built = false; this.players = new Map(); this.active = false; }
@@ -60,33 +61,37 @@
       this.renderer = renderer;
       const map = (this.map = new LA.SchoolMap()); map.build();
       const scene = (this.scene = new THREE.Scene());
-      scene.background = new THREE.Color(0x000000);
-      scene.fog = new THREE.Fog(0x000000, 6, 30);
+      scene.background = new THREE.Color(BG);
+      scene.fog = new THREE.FogExp2(BG, FOG_D);
       scene.add(map.group);
       const cam = (this.camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.05, 36));
       cam.rotation.order = 'YXZ'; scene.add(cam);
-      // a fixed light budget (no shader recompiles mid-round): sky fill + 4 torches + killer glow + exit glow
-      this.hemi = new THREE.HemisphereLight(0x9aa8cc, 0x1a1612, 0.2); scene.add(this.hemi);
+      // a fixed light budget (no shader recompiles mid-round): a whisper of ambient, the intro's
+      // ceiling light, 4 torches, the killer's glow and the EXIT glow. No hemisphere/sky fill.
+      this.amb = new THREE.AmbientLight(0xb8c4e0, 0.06); scene.add(this.amb);
+      this.introLight = new THREE.PointLight(0xfff2dc, 0, 24, 1.4); this.introLight.position.set(SPAWN.x, 3.9, SPAWN.z); scene.add(this.introLight);
       this.spots = [];
       for (let i = 0; i < 4; i++) {
-        const s = new THREE.SpotLight(0xfff0d8, 0, 26, 0.46, 0.6, 1.6); s.castShadow = false;
+        const s = new THREE.SpotLight(0xfff5e0, 0, 28, 0.5, 0.65, 1.5); s.castShadow = false;
         scene.add(s); scene.add(s.target); this.spots.push(s);
       }
       this.killGlow = new THREE.PointLight(0xff2418, 0, 7, 2); scene.add(this.killGlow);
       const ed = map.exitDoor;
-      this.exitLight = new THREE.PointLight(0x40ff80, 2, 8, 2); this.exitLight.position.set(ed.x1 + 1.2, 2.7, ed.cz); scene.add(this.exitLight);
+      this.exitLight = new THREE.PointLight(0xff2010, 0.5, 6, 2); this.exitLight.position.set(ed.x1 + 0.9, DOOR_SIGN_Y, ed.cz); scene.add(this.exitLight);
       this.dyn = new THREE.Group(); scene.add(this.dyn);
-      // fake volumetric torch beams for other survivors (additive cones)
-      const bc = LA.Tex.canvas(32, 256), bg = bc.getContext('2d');
-      const grd = bg.createLinearGradient(0, 0, 0, 256); grd.addColorStop(0, 'rgba(255,240,210,0.9)'); grd.addColorStop(0.35, 'rgba(255,240,210,0.25)'); grd.addColorStop(1, 'rgba(255,240,210,0)');
-      bg.fillStyle = grd; bg.fillRect(0, 0, 32, 256);
-      const cone = new THREE.ConeGeometry(1.9, 8, 24, 1, true); cone.translate(0, -4, 0); cone.rotateX(Math.PI / 2);
+      // fake volumetric torch beams for other survivors: additive cones with floating dust
+      const bc = LA.Tex.canvas(128, 256), bg = bc.getContext('2d');
+      const grd = bg.createLinearGradient(0, 0, 0, 256); grd.addColorStop(0, 'rgba(255,245,224,0.9)'); grd.addColorStop(0.3, 'rgba(255,245,224,0.28)'); grd.addColorStop(1, 'rgba(255,245,224,0)');
+      bg.fillStyle = grd; bg.fillRect(0, 0, 128, 256);
+      for (let i = 0; i < 260; i++) { const y = Math.random() * 256; bg.fillStyle = `rgba(255,248,232,${(0.25 + Math.random() * 0.5) * (1 - y / 300)})`; bg.fillRect(Math.random() * 128, y, 1 + Math.random() * 1.5, 1 + Math.random() * 1.5); }
+      const cone = new THREE.ConeGeometry(2.2, 10, 28, 1, true); cone.translate(0, -5, 0); cone.rotateX(Math.PI / 2);
       this.beamGeo = cone;
-      this.beamMat = new THREE.MeshBasicMaterial({ map: LA.Tex.toTex(bc, { noMip: true }), transparent: true, opacity: 0.14, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: true });
+      const beamTex = LA.Tex.toTex(bc, { noMip: true }); beamTex.wrapS = THREE.RepeatWrapping; beamTex.repeat.set(3, 1);
+      this.beamMat = new THREE.MeshBasicMaterial({ map: beamTex, transparent: true, opacity: 0.12, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: true });
       // the view-model (hands, torch) renders in its own pass so it never clips into walls
       this.vmScene = new THREE.Scene();
       this.vmCam = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.01, 5);
-      this.vmHemi = new THREE.HemisphereLight(0xc8d0e8, 0x202020, 0.6); this.vmScene.add(this.vmHemi);
+      this.vmHemi = new THREE.AmbientLight(0xb8c4e0, 0.22); this.vmScene.add(this.vmHemi);
       this.vmKey = new THREE.DirectionalLight(0xfff0d8, 0); this.vmKey.position.set(0.3, 1, 1); this.vmScene.add(this.vmKey);
       // particles for the wire snap
       this.fx = [];
@@ -113,7 +118,7 @@
         </div>
         <div id="cwSpec"></div>
         <div id="cwSkip">Host: press <b>Space</b> to skip the intro</div>
-        <div id="cwWait"><div><p class="k">YOU ARE THE KILLER</p><h2 id="cwWaitName">THE CLONE</h2><p id="cwWaitTxt">Waiting outside the school…</p><div id="cwWaitCount">15</div><p class="small">The Survivors are scattering, hunting for keys and setting trip wires.<br><b>Shift</b> sprint · <b>Click</b> grab · <b>Q</b> / <b>Right-click</b> SCREAM · <b>E</b> curtains</p></div></div>
+        <div id="cwWait"><div><p class="k">YOU ARE THE KILLER</p><h2 id="cwWaitName">CLONE EVAN</h2><p id="cwWaitTxt">Waiting outside the school…</p><div id="cwWaitCount">15</div><p class="small">The Survivors are scattering, hunting for keys and setting trip wires.<br><b>Shift</b> sprint · <b>Click</b> grab · <b>Q</b> / <b>Right-click</b> SCREAM · <b>E</b> curtains</p></div></div>
         <div id="cwPhone"><div class="ph-head"><span>!</span>EMERGENCY ALERT</div><p>⚠️ EMERGENCY ALERT: IT'S IN THE SCHOOL. GET THE KEYS AND ESCAPE THROUGH THE EXIT.</p></div>`;
       document.body.appendChild(h);
     }
@@ -218,9 +223,11 @@
       // view-model + camera
       this.setViewmodel();
       this.applyGfx();
-      this.scene.fog.color.setHex(0x000000);
+      if (this.prevExposure === undefined) this.prevExposure = this.renderer.toneMappingExposure;
+      this.renderer.toneMapping = THREE.ACESFilmicToneMapping; this.renderer.toneMappingExposure = 1.1;
+      this.scene.fog.color.setHex(BG);
       this.lightsOn = 1; this.setLights(1);
-      this.exitLight.color.setHex(0x40ff80); this.exitLight.intensity = 2;
+      this.exitLight.color.setHex(0xff2010); this.exitLight.intensity = 0.5; this.exitLight.distance = 6; this.exitOpen = false;
       A.setTvPower(false); A.schoolAmb(true);
       this.hud(true);
       this.refreshRoleHud();
@@ -245,6 +252,7 @@
       for (const s of this.spots) s.intensity = 0;
       this.killGlow.intensity = 0;
       this.local = null; this.killer = null; this.ai = null;
+      if (this.prevExposure !== undefined) { this.renderer.toneMappingExposure = this.prevExposure; this.prevExposure = undefined; }
       if ($('cwHud')) { this.hud(false); ['cwWait', 'cwPhone', 'cwCount', 'cwSpec', 'cwSkip'].forEach((id) => $(id).classList.remove('show')); }
       A.schoolAmb(false);
     }
@@ -293,7 +301,7 @@
       const g = this.gfx();
       this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, g.dpr));
       this.renderer.setSize(innerWidth, innerHeight, false);
-      this.fogFar = g.fog;
+      this.farMax = g.far;
       if (this.lightsOn !== undefined) this.setLights(this.lightsOn);
       // balanced: only your own torch is a real light; friends' torches are the cheap beam cones
       for (let i = 1; i < 4; i++) this.spots[i].visible = g.remoteSpots;
@@ -305,17 +313,16 @@
     }
     /** k: 1 = school lights on (intro), 0 = blackout. */
     setLights(k) {
-      const P = this.local;
-      const dark = P && P.role === 'killer' ? 0.55 : 0.16;
-      this.hemi.intensity = U.lerp(dark, 1.25, k);
-      this.hemi.color.setHex(P && P.role === 'killer' && k < 0.5 ? 0xd0a0a0 : 0x9aa8cc);
-      this.map.mats.lightPanel.emissiveIntensity = U.lerp(0.03, 1.6, k);
-      this.map.mats.screen.emissiveIntensity = U.lerp(0.55, 0.9, k);
-      const far = this.fogFar || 30;
-      this.scene.fog.near = U.lerp(P && P.role === 'killer' ? 8 : 4, 20, k);
-      this.scene.fog.far = U.lerp(far + (P && P.role === 'killer' ? 6 : 0), 60, k);
+      const P = this.local, killer = P && P.role === 'killer';
+      // survivors get almost nothing (they need their torch); the torch-less killer gets a dim red "predator vision"
+      this.amb.intensity = U.lerp(killer ? 0.3 : 0.06, 0.55, k);
+      this.amb.color.setHex(killer && k < 0.5 ? 0x8a3a3a : 0xb8c4e0);
+      this.introLight.intensity = U.lerp(0, 95, k);
+      this.map.mats.lightPanel.emissiveIntensity = U.lerp(0, 1.6, k);
+      this.map.mats.screen.emissiveIntensity = U.lerp(0.22, 0.9, k);
+      this.scene.fog.density = U.lerp(killer ? 0.05 : FOG_D, 0.022, k);
       // nothing past the fog is drawn at all: free distance culling
-      this.camera.far = this.scene.fog.far + 3; this.camera.updateProjectionMatrix();
+      this.camera.far = U.lerp(this.farMax || 30, 70, k); this.camera.updateProjectionMatrix();
     }
 
     /* ======================= INPUT ======================= */
@@ -555,7 +562,7 @@
           else {
             A.unlock(pos); A.doorCreak(pos);
             if (d.kind === 'office') C.sub('[Office unlocked!]', 3.4);
-            else if (d.kind === 'exit') { C.sub('[THE EXIT IS OPEN! GET OUT!]', 4); this.exitLight.color.setHex(0xdfeaff); this.exitLight.intensity = 9; }
+            else if (d.kind === 'exit') { C.sub('[THE EXIT IS OPEN! GET OUT!]', 4); this.exitOpen = true; this.exitLight.color.setHex(0xdfeaff); this.exitLight.intensity = 9; this.exitLight.distance = 10; }
             else C.sub('[' + this.map.by[d.room].name + ' unlocked!]', 3);
           }
           this.teamDirty = true;
@@ -857,13 +864,13 @@
       if (w === 'k') {
         // the Killer's victory: laughing in the dark Main Hall
         K.rig.group.visible = true; K.spawned = true;
-        K.x = 21.6; K.z = 23.7; K.yaw = Math.PI / 2; // facing west, toward the camera
+        K.x = 18.1; K.z = 22; K.yaw = Math.PI / 2; // in front of the stage, facing west, toward the camera
         K.rig.head.scale.setScalar(1); if (K.rig.faceGrin) K.rig.face.material = K.rig.faceGrin;
         K.pose = 'laugh'; K.poseT = 0;
         for (const S of this.players.values()) if (S.role === 'surv' && S.alive) { S.rig.group.visible = false; if (S.beam) S.beam.visible = false; }
         C.fade(1, 0); C.fade(0, 0.9);
         this.setLights(0);
-        setTimeout(() => { if (this.phase === 'end') { A.mouseLaugh(new THREE.Vector3(21.6, 2, 23.7), 1.3); C.sub('[HA HA HA... NOBODY ESCAPED.]', 5); } }, 600);
+        setTimeout(() => { if (this.phase === 'end') { A.mouseLaugh(new THREE.Vector3(18.1, 2, 22), 1.3); C.sub('[HA HA HA... NOBODY ESCAPED.]', 5); } }, 600);
       } else {
         A.escape();
         C.sub('[' + (this.escaper ? this.escaper.name : 'A survivor') + ' burst through the EXIT!]', 4);
@@ -876,7 +883,7 @@
       if (this.winner === 'k') {
         const K = this.killer;
         const k = U.easeInOut(U.clamp(t / 6, 0, 1));
-        cam.position.set(U.lerp(14.5, 18.6, k), U.lerp(1.35, 1.75, k), 23.7 + Math.sin(t * 0.4) * 0.15);
+        cam.position.set(U.lerp(11.0, 15.1, k), U.lerp(1.35, 1.75, k), 22 + Math.sin(t * 0.4) * 0.15);
         cam.lookAt(K.x, U.lerp(2.0, 2.15, k), K.z);
         this.killGlow.position.set(K.x + 0.9, 2.7, K.z + 0.3); // a red rim from behind
         this.killGlow.intensity = 5 + Math.sin(t * 23) * 2 + (Math.random() < 0.08 ? -4 : 0);
@@ -885,9 +892,9 @@
         if (t > 7.7) this.finish();
       } else {
         const ed = this.map.exitDoor, E = this.escaper;
-        cam.position.set(-15.5, 1.7, ed.cz + 1.2);
+        cam.position.set(ed.x1 + 5.2, 1.7, ed.cz + 1.4);
         cam.lookAt(ed.x0 - 2, 1.5, ed.cz);
-        if (E) { E.x = U.lerp(-19.5, -25.5, U.clamp(t / 2.2, 0, 1)); E.z = ed.cz; E.yaw = -Math.PI / 2; E.run = true; E.speed = 6; E.rig.group.visible = true; }
+        if (E) { E.x = U.lerp(ed.x1 + 2.6, ed.x0 - 3.2, U.clamp(t / 2.2, 0, 1)); E.z = ed.cz; E.yaw = -Math.PI / 2; E.run = true; E.speed = 6; E.rig.group.visible = true; }
         C.flash(U.clamp((t - 1.4) / 1.4, 0, 1), '#fff', true);
         if (t > 3.6) { C.flash(0, '#fff', true); this.finish(); }
       }
@@ -1163,9 +1170,9 @@
       }
     }
     waitCam(dt) {
-      // the Killer, waiting: a slow look down the dark north corridor
+      // the Killer, waiting at the North T-junction: a slow look down the dark spine
       const cam = this.camera;
-      cam.position.set(0, 2.1, -58.5);
+      cam.position.set(KSPAWN.x, 2.1, KSPAWN.z - 1);
       cam.rotation.set(-0.05 + Math.sin(this.time * 0.3) * 0.03, Math.PI + Math.sin(this.time * 0.2) * 0.25, 0);
       if (this.vm) this.vm.group.visible = false;
       void dt;
@@ -1240,21 +1247,32 @@
         const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion);
         spots[0].position.copy(cam.position).addScaledVector(fwd, 0.3); spots[0].position.y -= 0.18;
         spots[0].target.position.copy(cam.position).addScaledVector(fwd, 5);
-        spots[0].intensity = 22; si = 1;
+        // like a real torch on a white wall: ease off when the beam hits something close, so it never blows out
+        let near = this.map.castFree(cam.position.x, cam.position.z, Math.sin(P.yaw), -Math.cos(P.yaw), 5);
+        if (P.pitch < -0.08) near = Math.min(near, (cam.position.y - 0.1) / Math.tan(-P.pitch));
+        for (const Q of this.players.values()) {   // …and when it lands on someone's face
+          if (Q === P || !Q.alive || (Q.role === 'killer' && !Q.spawned)) continue;
+          const dx = Q.x - cam.position.x, dz = Q.z - cam.position.z, d = Math.hypot(dx, dz);
+          if (d > 6) continue;
+          const da = Math.atan2(dx, -dz) - P.yaw;
+          if (Math.abs(Math.atan2(Math.sin(da), Math.cos(da))) < 0.45) near = Math.min(near, Math.max(0, d - 0.3));
+        }
+        this.torchK = U.damp(this.torchK || 1, U.clamp(Math.pow((near + 0.5) / 5.5, 1.5), 0.15, 1), 10, dt);
+        spots[0].intensity = 26 * this.torchK; si = 1;
       }
       if (this.phase === 'end' && this.winner === 'k' && this.killer) {
         // a cold, low key light so the victory laugh reads as the Killer, not just a red shape
         const K = this.killer;
         spots[0].position.set(cam.position.x + 0.4, 0.9, cam.position.z + 0.8);
         spots[0].target.position.set(K.x, 1.9, K.z);
-        spots[0].intensity = 26 + Math.sin(this.time * 17) * 3; si = 1;
+        spots[0].intensity = 7 + Math.sin(this.time * 17) * 0.8; si = 1;
       }
       const others = [...this.players.values()].filter((Q) => Q.role === 'surv' && Q.alive && !Q.local && Q.flash && inPlay)
         .sort((a, b) => Math.hypot(a.x - cam.position.x, a.z - cam.position.z) - Math.hypot(b.x - cam.position.x, b.z - cam.position.z));
       for (const Q of others) {
         if (si >= 4) break;
         aim(spots[si], Q.x + Math.cos(Q.yaw) * 0.25, 1.4, Q.z + Math.sin(Q.yaw) * 0.25, Q.yaw, Q.pitch);
-        spots[si].intensity = 20; si++;
+        spots[si].intensity = 22; si++;
       }
       for (; si < 4; si++) spots[si].intensity = 0;
       // the killer's faint red glow (so you can *just* spot it lurking)
@@ -1267,8 +1285,12 @@
         this.killGlow.position.set(K.x, 1.5, K.z);
         if (K.local && K.spawned) { this.killGlow.intensity = 1.2; this.killGlow.position.copy(cam.position); this.killGlow.distance = 6; }
       }
-      // the exit sign glow pulses
-      if (this.exitLight.intensity < 5) this.exitLight.intensity = 1.6 + Math.sin(this.time * 2) * 0.4;
+      // the EXIT sign: a very dim red glow that flickers like a dying tube
+      if (!this.exitOpen) {
+        const fl = Math.random() < 0.04 ? 0.15 : 0.85 + Math.sin(this.time * 2.3) * 0.15;
+        this.exitLight.intensity = 0.55 * fl;
+        this.map.mats.exitSign.color.setScalar(0.42 * fl);
+      } else this.map.mats.exitSign.color.setScalar(1);
     }
 
     updateAudio(dt) {

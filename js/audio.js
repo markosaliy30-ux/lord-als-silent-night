@@ -831,7 +831,7 @@
     noise(t, 0.6, out, 0.35, { type: 'lowpass', freq: 600, brown: true });
     tone('sawtooth', 1400, t + 0.02, 0.5, out, 0.12, { to: 500, filter: 'bandpass', ff: 1800, Q: 2 });
   };
-  /** The clone's electrical "glitch" buzz (spatial). */
+  /** Clone Evan's electrical "glitch" buzz (spatial). */
   A.glitchBuzz = (pos, loud = 1) => {
     if (!ctx) return; const d = spot(pos, 0.3, 1.4 * loud); let t = ctx.currentTime;
     for (let i = 0; i < 7; i++) {

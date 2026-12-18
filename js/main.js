@@ -890,7 +890,7 @@
     G.keys.clear(); G.fireHeld = false; G.rightHeld = false;
     document.body.classList.remove('playing');
     const cw = G.state === 'school';
-    $('pauseNote').textContent = isMP() ? (cw ? 'The hunt keeps going — nobody else is paused!' : 'The game keeps running — your friends (and the mouse) don\'t pause!') : cw ? 'The Clone is also paused. Probably.' : 'The mouse is also paused. Probably.';
+    $('pauseNote').textContent = isMP() ? (cw ? 'The hunt keeps going — nobody else is paused!' : 'The game keeps running — your friends (and the mouse) don\'t pause!') : cw ? 'Clone Evan is also paused. Probably.' : 'The mouse is also paused. Probably.';
     $('pauseGfx').style.display = cw ? '' : 'none';
     $('quitBtn').textContent = isMP() ? 'Leave Room' : 'Quit to Main Menu';
     // free the cursor so the pause menu can be clicked (P doesn't release pointer lock by itself)

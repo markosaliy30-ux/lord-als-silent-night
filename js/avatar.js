@@ -56,11 +56,11 @@
   ];
   // Clone Wars skins: which body you wear as a Survivor / as the Killer
   const SURVS = [
-    { id: 'janitor', name: 'The Janitor' },
+    { id: 'janitor', name: 'Janitor Hurreye' },
     { id: 'lordal', name: 'Lord Al (your outfit)' },
   ];
   const KILLS = [
-    { id: 'clone', name: 'The Clone' },
+    { id: 'clone', name: 'Clone Evan' },
     { id: 'mouse', name: 'Krampus Mouse' },
     { id: 'tree', name: 'Skinwalker Tree' },
   ];

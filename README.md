@@ -73,13 +73,13 @@ It's peer to peer over WebRTC using [PeerJS](https://peerjs.com/) (loaded from u
 A second, separate game: an asymmetrical hunt in a pitch-dark school. **1 Killer vs up to 3 Survivors.**
 
 - **Solo:** main menu → **Clone Wars**. You are a Survivor against an AI Killer.
-- **With friends:** **Multiplayer → Host Game**, set **Mode** to **Clone Wars**, then pick the Killer: a random player, a named player, or the **AI Bot** (then everyone survives together). Each player picks a Survivor skin (**The Janitor** or their own **Lord Al**) and a Killer skin (**The Clone**, **Krampus Mouse** or the **Skinwalker Tree**) in the lobby.
+- **With friends:** **Multiplayer → Host Game**, set **Mode** to **Clone Wars**, then pick the Killer: a random player, a named player, or the **AI Bot** (then everyone survives together). Each player picks a Survivor skin (**Janitor Hurreye** or their own **Lord Al**) and a Killer skin (**Clone Evan**, **Krampus Mouse** or the **Skinwalker Tree**) in the lobby.
 
 **How a round goes**
 
 1. **Intro cutscene:** the Survivors stand together in the Main Hall. One of them pulls out a phone: *"⚠️ EMERGENCY ALERT: IT'S IN THE SCHOOL. GET THE KEYS AND ESCAPE THROUGH THE EXIT."* The lights flicker and die. The host can skip it with **Space**.
 2. **Preparation (15 s):** the Survivors scatter, switch on their torches, grab items and set trip wires. The Killer waits outside with a countdown.
-3. **The hunt:** *[THE CLONE HAS ARRIVED...]*. The round lasts **5 minutes**.
+3. **The hunt:** *[CLONE EVAN HAS ARRIVED...]*. The round lasts **5 minutes**.
 
 **Escaping:** the **Yellow Key** opens a locked room (the Medical Room, Science 3 or Woodwork 2) that holds the **Blue Keycard**. A **Crowbar** prises the boards off the **Office**, the Blue Keycard unlocks it, and the **Master EXIT Key** inside opens the **EXIT**. Items are placed at random each round. You can carry 2. When anyone gets out, every Survivor wins.
 
@@ -95,21 +95,21 @@ A second, separate game: an asymmetrical hunt in a pitch-dark school. **1 Killer
 | **Click** | — | grab |
 | **Space** | host: skip intro; spectating: next player | — |
 
-**The map** follows the hand-drawn floor plan. A central spine corridor runs north to south:
+**The map** follows the hand-drawn floor plan. It is built from a 2D tile grid in `js/school-map.js`: 1 tile = 4 m × 4 m, walls 0.4 m thick and 4.2 m high. A central spine corridor runs north to south:
 
-- **Sixth Form wing** (north-west): seating area and 3 classrooms.
-- **Science wing** (north-east): 6 labs with hexagonal tables.
-- **Maths wing** (west): duo desks, whiteboards and projectors.
-- **Woodwork wing** (east): Computer Room and 4 workshops.
-- **Medical Room** and **Office** with the EXIT (south-west).
-- **Food Court**, **Main Hall** and **Dance Room** (south-east). The Main Hall and Dance Room are joined by a 12 m curtained opening.
-- **2 Drama rooms** at the far south.
+- **North T-junction:** the Sixth Form Corridor (west: Seating Area and 3 rooms) and the Science Corridor (east: 6 labs, 3 on each side).
+- **Middle cross-junction:** the Maths Corridor (west: duo-desk rooms on both sides and the Medical Room) and the Woodwork Corridor (east: Computer Room and 4 workshops).
+- **South-west:** the **Office**, with the EXIT in its west wall, and a small caretaker corridor with a store room.
+- **South-east:** the **Food Court**, the **Main Hall** and the **Dance Room**. The Main Hall and the Dance Room are joined by a 12 m opening with pull-back curtains (**E**).
+- **Far south:** the Drama Corridor and 2 Drama rooms.
 
-Every room can be entered. Floors are dark grey carpet, wooden boards (Main Hall and Dance Room) or quilted black padding (Food Court). The white walls carry *Determination*, *Respect*, *Equality* and *Aspiration* posters.
+Every room can be entered. Walls are solid boxes with rubber skirting and door frames, under one continuous ceiling. Floors are flecked grey carpet, varnished floorboards (Main Hall and Dance Room) or quilted black padding (Food Court). The white plaster walls carry *Determination*, *Respect*, *Equality* and *Aspiration* posters. There are no lockers: hide behind classroom walls, desks, canteen tables and the Dance Room curtains.
+
+The school is properly dark. There is only a faint ambient light, so Survivors need their torch (**F** / **L**). Friends' torch beams show as dusty cones. The torch-less Killer sees in a dim red. The EXIT sign gives off a faint, flickering red glow.
 
 **School graphics: High / Balanced** is in the Clone Wars lobby, in Settings and on the pause menu. Balanced lowers the render scale and the fog distance, and draws friends' torches as cheap beam cones instead of real lights.
 
-The characters are built from shapes and painted canvas textures. No photos are used.
+**Clone Evan** (the default Killer) is lanky and hunched, with arms that hang past his knees. He wears a forest-green crewneck and has short dark curly hair, a wide stare and a huge toothy grin. His jaw is hinged, so it gapes open for the bite. **Janitor Hurreye** (the default Survivor) wears a dark navy zip-up jumpsuit with buttoned chest pockets, a grey name patch and a white T-shirt collar, and carries a broom across his back. Both are sculpted from capsules, tapered limbs and rounded joints with painted canvas textures. No photos are used.
 
 ## Customize Lord Al
 
@@ -182,8 +182,8 @@ js/hospital.js    the solo Black Plague cutscene
 js/cutscenes.js   the multiplayer graveyard ending and the turned-into-trees ending
 js/net.js         PeerJS rooms: host / join, roster, heartbeat, clean disconnects
 js/customizer.js  the Customize Lord Al panel with its live 3D preview
-js/school-map.js  Clone Wars: the school (floor plan, textures, instanced furniture, doors, collision, A* nav grid)
-js/school-chars.js Clone Wars: the Clone, the Janitor and the other skins, animations, phone, headless corpses, view-models
+js/school-map.js  Clone Wars: the school (ASCII tile-grid floor plan, solid box walls, textures, instanced furniture, doors, collision, A* nav grid)
+js/school-chars.js Clone Wars: Clone Evan, Janitor Hurreye and the other skins, animations, phone, headless corpses, view-models
 js/school.js      Clone Wars: rounds, roles, items, abilities, AI killer, cutscenes, HUD, host-authoritative sync
 js/main.js        state machine, input, cameras, UI, multiplayer glue, render loop
 ```
